@@ -218,10 +218,11 @@ def _render_synthetic_fundus(
                 return px, py
         return cx, cy
 
-    # Grade 0..4 counts with moderate overlap between grade 1 and 2
-    dark_dot_ranges = {0: (0, 2), 1: (2, 8), 2: (6, 15), 3: (15, 28), 4: (22, 36)}
-    blot_ranges = {0: (0, 0), 1: (0, 2), 2: (1, 5), 3: (4, 10), 4: (7, 14)}
-    exudate_cluster_ranges = {0: (0, 0), 1: (0, 2), 2: (1, 5), 3: (4, 10), 4: (7, 15)}
+    # Grade 0..4 counts with realistic mild/moderate overlap so the synthetic
+    # research classifier produces non-trivial ROC curves and threshold tradeoffs
+    dark_dot_ranges = {0: (0, 4), 1: (3, 12), 2: (5, 16), 3: (14, 28), 4: (22, 36)}
+    blot_ranges = {0: (0, 1), 1: (0, 3), 2: (0, 5), 3: (3, 10), 4: (7, 14)}
+    exudate_cluster_ranges = {0: (0, 1), 1: (0, 3), 2: (0, 5), 3: (3, 10), 4: (7, 15)}
 
     n_dark = int(rng.integers(dark_dot_ranges[grade][0], dark_dot_ranges[grade][1] + 1))
     n_blots = int(rng.integers(blot_ranges[grade][0], blot_ranges[grade][1] + 1))

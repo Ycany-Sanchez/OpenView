@@ -9,8 +9,8 @@ dist/
 build/
 
 # Generated data & model artifacts (reproducible via CLI)
-data/
-artifacts/
+/data/
+/artifacts/
 
 # OS & editor files
 .DS_Store

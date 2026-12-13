@@ -54,6 +54,7 @@ vision:
   clahe_tile_grid_size: 8
   illumination_sigma_fraction: 0.0333
   quality:
+    min_image_dim: 256
     min_laplacian_var: 18.0
     focus_poor: 5.0
     focus_good: 95.0

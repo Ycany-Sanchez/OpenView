@@ -117,16 +117,21 @@ def _compute_glcm_features(green_clahe: np.ndarray, mask_bool: np.ndarray, level
 
 
 def _detect_optic_disc_mask(cropped_bgr: np.ndarray, eroded_mask: np.ndarray) -> np.ndarray:
-    """Approximate the brightest smooth circular region (optic disc proxy) to suppress false bright spots."""
-    gray = cv2.cvtColor(cropped_bgr, cv2.COLOR_BGR2GRAY)
-    blurred = cv2.GaussianBlur(gray, (31, 31), sigmaX=11.0)
+    """Approximate the smooth bright optic disc while penalizing sharp bright exudate clusters."""
+    gray = cv2.cvtColor(cropped_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
     mask_bool = eroded_mask > 0
     if not np.any(mask_bool):
         return np.zeros_like(eroded_mask)
 
-    masked_vals = blurred.astype(np.float32)
-    masked_vals[~mask_bool] = -1.0
-    _, _, _, max_loc = cv2.minMaxLoc(masked_vals)
+    smooth_lum = cv2.GaussianBlur(gray, (35, 35), sigmaX=12.0)
+    gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+    local_edge = cv2.GaussianBlur(cv2.magnitude(gx, gy), (25, 25), sigmaX=8.0)
+
+    # Prefer large smooth bright discs over high-gradient exudate clusters
+    disc_score = smooth_lum / (1.0 + 0.04 * local_edge)
+    disc_score[~mask_bool] = -1.0
+    _, _, _, max_loc = cv2.minMaxLoc(disc_score)
     h, w = eroded_mask.shape[:2]
     disc_r = int(round(min(h, w) * 0.115))
     disc_mask = np.zeros_like(eroded_mask)
@@ -170,9 +175,11 @@ def _extract_candidate_regions(
             empty,
         )
 
-    green = prep.cropped_bgr[:, :, 1].astype(np.float32)
+    # Use illumination-normalized green channel so global brightness drift does not skew candidates
+    norm_green_u8 = prep.normalized_bgr[:, :, 1]
+    green = norm_green_u8.astype(np.float32)
     k = max(15, int(fcfg.shade_median_kernel) | 1)
-    bg = cv2.medianBlur(prep.cropped_bgr[:, :, 1], k).astype(np.float32)
+    bg = cv2.medianBlur(norm_green_u8, k).astype(np.float32)
 
     # Darkness response: positive where pixels are darker than local retinal background
     darkness = bg - green
@@ -310,13 +317,14 @@ def extract_fundus_features(
             candidate_overlay_bgr=prep.cropped_bgr.copy(),
         )
 
-    # 1. Color distribution (RGB + LAB) inside eroded FOV
-    rgb = cv2.cvtColor(prep.cropped_bgr, cv2.COLOR_BGR2RGB)
+    # 1. Color distribution (RGB + LAB) inside eroded FOV from illumination-normalized image
+    #    Using normalized_bgr prevents global camera exposure/gain shifts from destabilizing features.
+    rgb = cv2.cvtColor(prep.normalized_bgr, cv2.COLOR_BGR2RGB)
     rgb_pix = rgb[mask_bool].astype(np.float64)
     r_mean, g_mean, b_mean = rgb_pix.mean(axis=0)
     r_std, g_std, b_std = rgb_pix.std(axis=0)
 
-    lab = cv2.cvtColor(prep.cropped_bgr, cv2.COLOR_BGR2LAB)
+    lab = cv2.cvtColor(prep.normalized_bgr, cv2.COLOR_BGR2LAB)
     lab_pix = lab[mask_bool].astype(np.float64)
     l_mean, a_mean, lb_mean = lab_pix.mean(axis=0)
     l_std, a_std, lb_std = lab_pix.std(axis=0)
@@ -369,9 +377,16 @@ def extract_fundus_features(
     cand_feats, dark_mask, bright_mask = _extract_candidate_regions(prep, vision_cfg)
     features.update(cand_feats)
 
-    # 5. Multi-scale morphological black-hat vessel / dark-structure energy
-    bh_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
-    blackhat = cv2.morphologyEx(prep.green_clahe, cv2.MORPH_BLACKHAT, bh_k)
+    # 5. True multi-scale morphological black-hat vessel / dark-structure energy (7, 15, 25 px)
+    bh_responses = [
+        cv2.morphologyEx(
+            prep.green_clahe,
+            cv2.MORPH_BLACKHAT,
+            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ks, ks)),
+        )
+        for ks in (7, 15, 25)
+    ]
+    blackhat = np.maximum.reduce(bh_responses)
     bh_vals = blackhat[mask_bool].astype(np.float64)
     features.update(
         {

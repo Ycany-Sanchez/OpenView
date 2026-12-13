@@ -142,7 +142,8 @@ def analyze_image_path(
                 research_signal = "higher_research_signal"
                 outcome_label = f"Higher Research Score ({config.dataset.target_label_display})"
                 explanation = (
-                    f"Model research score ({prob:.2f}) is above the uncertainty band ({u_high:.2f}) "
+                    f"Model research score ({prob:.2f}) meets or exceeds the decision threshold ({threshold:.2f}) "
+                    f"and lies outside the uncertainty band ({u_low:.2f} to {u_high:.2f}) "
                     f"for the single dataset label '{config.dataset.target_label_name}'. "
                     "This is an unvalidated research output, not a clinical diagnosis."
                 )
@@ -150,7 +151,8 @@ def analyze_image_path(
                 research_signal = "lower_research_signal"
                 outcome_label = f"Lower Research Score ({config.dataset.negative_label_display})"
                 explanation = (
-                    f"Model research score ({prob:.2f}) is below the uncertainty band ({u_low:.2f}) "
+                    f"Model research score ({prob:.2f}) is below the decision threshold ({threshold:.2f}) "
+                    f"and lies outside the uncertainty band ({u_low:.2f} to {u_high:.2f}) "
                     f"for the single dataset label '{config.dataset.target_label_name}'. "
                     "A low research score never rules out eye disease."
                 )

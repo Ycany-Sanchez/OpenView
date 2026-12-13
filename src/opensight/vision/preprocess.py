@@ -127,18 +127,31 @@ def preprocess_fundus(
         rim_erosion_px=vision_cfg.rim_erosion_px,
     )
 
-    # Green channel + CLAHE (highest vessel and microaneurysm/hemorrhage contrast)
-    green = cropped_bgr[:, :, 1]
+    # Photometric gain normalization inside the FOV mask so global camera exposure
+    # shifts (+15% / -15% brightness) cancel out mathematically before feature extraction.
+    mask_bool = cropped_mask > 0
+    photo_norm = np.zeros_like(cropped_bgr, dtype=np.float32)
+    if np.any(mask_bool):
+        for ch in range(3):
+            vals = cropped_bgr[:, :, ch][mask_bool].astype(np.float32)
+            mu = float(vals.mean())
+            sd = max(float(vals.std()), 1e-3)
+            scaled = (cropped_bgr[:, :, ch].astype(np.float32) - mu) / sd * 42.0 + 128.0
+            photo_norm[:, :, ch] = np.where(mask_bool, np.clip(scaled, 0.0, 255.0), 0.0)
+    photo_norm_u8 = photo_norm.astype(np.uint8)
+
+    # Green channel + CLAHE on gain-normalized fundus (highest vessel and dark-spot contrast)
+    green = photo_norm_u8[:, :, 1]
     tile = max(2, int(vision_cfg.clahe_tile_grid_size))
     clahe = cv2.createCLAHE(clipLimit=vision_cfg.clahe_clip_limit, tileGridSize=(tile, tile))
     green_clahe = clahe.apply(green)
     green_clahe = cv2.bitwise_and(green_clahe, green_clahe, mask=cropped_mask)
 
-    # Resolution-scaled local illumination normalization (Gaussian background subtraction + LAB CLAHE)
-    h, w = cropped_bgr.shape[:2]
+    # Resolution-scaled local illumination normalization (zero-DC Gaussian subtraction + LAB CLAHE)
+    h, w = photo_norm_u8.shape[:2]
     sigma = max(h, w) * vision_cfg.illumination_sigma_fraction
-    background = cv2.GaussianBlur(cropped_bgr, (0, 0), sigmaX=sigma)
-    illum_norm = cv2.addWeighted(cropped_bgr, 1.35, background, -1.0, 96.0)
+    background = cv2.GaussianBlur(photo_norm_u8, (0, 0), sigmaX=sigma)
+    illum_norm = cv2.addWeighted(photo_norm_u8, 1.0, background, -1.0, 128.0)
 
     lab = cv2.cvtColor(illum_norm, cv2.COLOR_BGR2LAB)
     l_ch, a_ch, b_ch = cv2.split(lab)

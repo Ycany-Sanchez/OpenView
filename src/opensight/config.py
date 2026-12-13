@@ -63,6 +63,7 @@ class SplitsConfig:
 
 @dataclass(frozen=True)
 class QualityConfig:
+    min_image_dim: int
     min_laplacian_var: float
     focus_poor: float
     focus_good: float
@@ -285,6 +286,7 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
             clahe_tile_grid_size=int(vis["clahe_tile_grid_size"]),
             illumination_sigma_fraction=float(vis["illumination_sigma_fraction"]),
             quality=QualityConfig(
+                min_image_dim=int(qual.get("min_image_dim", 256)),
                 min_laplacian_var=float(qual["min_laplacian_var"]),
                 focus_poor=float(qual["focus_poor"]),
                 focus_good=float(qual["focus_good"]),

@@ -176,12 +176,30 @@ def detect_retinal_roi(image_bgr: np.ndarray, vision_cfg: VisionConfig) -> Retin
 
 
 def _check_focus(gray: np.ndarray, roi: RetinalROI, vision_cfg: VisionConfig) -> CheckResult:
-    """Resolution-normalized variance of Laplacian strictly inside the eroded retinal FOV."""
+    """Resolution-guarded variance of Laplacian strictly inside the eroded retinal FOV."""
     q = vision_cfg.quality
+    h, w = gray.shape[:2]
+    min_side = min(h, w)
+    if min_side < q.min_image_dim:
+        res_score = _lerp_score(float(min_side), 32.0, float(q.min_image_dim)) * 0.45
+        return CheckResult(
+            name="focus",
+            label="Focus & Resolution",
+            passed=False,
+            score=res_score,
+            value=float(min_side),
+            unit="px min side",
+            threshold_summary=f">= {q.min_image_dim}px & var >= {q.min_laplacian_var:.1f}",
+            detail=f"Native image size is {w}x{h}px, below minimum {q.min_image_dim}px required for retinal analysis.",
+            failure_reason=(
+                f"Image resolution is too low ({w}x{h}px; minimum {q.min_image_dim}px per side required)."
+            ),
+        )
+
     if not roi.found or not np.any(roi.eroded_mask):
         return CheckResult(
             name="focus",
-            label="Focus & Sharpness",
+            label="Focus & Resolution",
             passed=False,
             score=0.0,
             value=0.0,
@@ -191,13 +209,18 @@ def _check_focus(gray: np.ndarray, roi: RetinalROI, vision_cfg: VisionConfig) ->
             failure_reason="Image is blurry or lacks a detectable retinal region.",
         )
 
-    h, w = gray.shape[:2]
     target_w = vision_cfg.focus_resize_width
-    scale = target_w / max(w, 1)
-    resized_size = (target_w, max(1, int(round(h * scale))))
-
-    resized_gray = cv2.resize(gray, resized_size, interpolation=cv2.INTER_AREA)
-    resized_mask = cv2.resize(roi.eroded_mask, resized_size, interpolation=cv2.INTER_NEAREST) > 0
+    # Only downsample large camera frames; never artificially upscale small inputs
+    if w > target_w:
+        scale = target_w / max(w, 1)
+        resized_size = (target_w, max(1, int(round(h * scale))))
+        resized_gray = cv2.resize(gray, resized_size, interpolation=cv2.INTER_AREA)
+        resized_mask = cv2.resize(roi.eroded_mask, resized_size, interpolation=cv2.INTER_NEAREST) > 0
+        eff_w = target_w
+    else:
+        resized_gray = gray
+        resized_mask = roi.eroded_mask > 0
+        eff_w = w
 
     lap = cv2.Laplacian(resized_gray, cv2.CV_64F)
     lap_var = float(lap[resized_mask].var()) if np.any(resized_mask) else 0.0
@@ -208,14 +231,14 @@ def _check_focus(gray: np.ndarray, roi: RetinalROI, vision_cfg: VisionConfig) ->
         f"Image appears blurry (interior Laplacian variance {lap_var:.1f} < {q.min_laplacian_var:.1f})."
     )
     detail = (
-        f"Interior sharpness is {lap_var:.1f} at {target_w}px canonical width."
+        f"Interior sharpness is {lap_var:.1f} ({w}x{h}px evaluated at {eff_w}px width)."
         if passed
         else f"Interior sharpness ({lap_var:.1f}) fell below minimum threshold ({q.min_laplacian_var:.1f})."
     )
 
     return CheckResult(
         name="focus",
-        label="Focus & Sharpness",
+        label="Focus & Resolution",
         passed=passed,
         score=score,
         value=lap_var,
@@ -385,7 +408,12 @@ def assess_quality(image_bgr: np.ndarray, vision_cfg: VisionConfig) -> QualityAs
     checks = (focus_check, exposure_check, framing_check)
     failure_reasons = tuple(c.failure_reason for c in checks if c.failure_reason)
     passed = all(c.passed for c in checks)
-    overall_score = float(np.mean([c.score for c in checks]))
+    mean_score = float(np.mean([c.score for c in checks]))
+    if passed:
+        overall_score = mean_score
+    else:
+        failed_min = min(c.score for c in checks if not c.passed)
+        overall_score = min(mean_score, failed_min, 59.0)
 
     metrics = {
         "laplacian_variance": focus_check.value,

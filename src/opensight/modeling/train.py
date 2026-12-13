@@ -26,6 +26,7 @@ from opensight.data import (
     SampleRecord,
     assign_splits,
     load_dataset,
+    load_splits_manifest,
     save_splits_manifest,
 )
 from opensight.exceptions import MissingDataError
@@ -268,6 +269,44 @@ def train_model(config: AppConfig, manifest: DatasetManifest | None = None) -> d
     return metadata
 
 
+def _fit_with_optional_calibration(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    passed_train: list[SampleRecord],
+    config: AppConfig,
+    algorithm_override: str | None = None,
+) -> tuple[Any, bool]:
+    base_pipeline = _build_base_pipeline(config, algorithm_override=algorithm_override)
+    base_pipeline.fit(X_train, y_train)
+    min_class_count = int(min(np.sum(y_train == 0), np.sum(y_train == 1)))
+
+    if config.modeling.calibrate_probabilities and min_class_count >= 6:
+        n_splits = min(3, min_class_count)
+        train_groups = [r.patient_id for r in passed_train]
+        if all(train_groups) and len(set(train_groups)) >= n_splits:
+            cv_splitter = StratifiedGroupKFold(n_splits=n_splits)
+            cv_splits = list(cv_splitter.split(X_train, y_train, groups=train_groups))
+        else:
+            cv_splitter = StratifiedKFold(
+                n_splits=n_splits, shuffle=True, random_state=config.modeling.random_seed
+            )
+            cv_splits = list(cv_splitter.split(X_train, y_train))
+
+        if all(
+            len(np.unique(y_train[tr])) == 2 and len(np.unique(y_train[va])) == 2
+            for tr, va in cv_splits
+        ):
+            cal = CalibratedClassifierCV(
+                estimator=_build_base_pipeline(config, algorithm_override=algorithm_override),
+                method="sigmoid",
+                cv=cv_splits,
+            )
+            cal.fit(X_train, y_train)
+            return cal, True
+
+    return base_pipeline, False
+
+
 def compare_algorithms(
     config: AppConfig,
     algorithms: tuple[str, ...] = (
@@ -277,11 +316,11 @@ def compare_algorithms(
         "hist_gradient_boosting",
     ),
 ) -> list[dict[str, Any]]:
-    """Benchmark multiple CPU scikit-learn classifiers on the exact same patient-grouped split."""
+    """Benchmark multiple CPU scikit-learn classifiers on the persisted patient-grouped split."""
     from opensight.evaluation.metrics import compute_binary_metrics
 
-    manifest = assign_splits(load_dataset(config), config)
-    X_train, y_train, _, _ = _extract_split_features(manifest.for_split("train"), config)
+    manifest = load_splits_manifest(config)
+    X_train, y_train, passed_train, _ = _extract_split_features(manifest.for_split("train"), config)
     X_test, y_test, _, rejected_test = _extract_split_features(manifest.for_split("test"), config)
 
     if len(y_train) < 6 or len(np.unique(y_train)) < 2 or len(y_test) == 0:
@@ -294,15 +333,17 @@ def compare_algorithms(
     total_test = len(y_test) + len(rejected_test)
 
     for algo in algorithms:
-        pipe = _build_base_pipeline(config, algorithm_override=algo)
-        pipe.fit(X_train, y_train)
-        probs = pipe.predict_proba(X_test)[:, 1]
+        model, calibrated = _fit_with_optional_calibration(
+            X_train, y_train, passed_train, config, algorithm_override=algo
+        )
+        probs = model.predict_proba(X_test)[:, 1]
         assessed_mask = (probs < u_low) | (probs > u_high)
         m_assessed = compute_binary_metrics(y_test[assessed_mask], probs[assessed_mask], threshold=thr)
         m_all = compute_binary_metrics(y_test, probs, threshold=thr)
         results.append(
             {
                 "algorithm": algo,
+                "calibrated": calibrated,
                 "assessed_count": int(np.sum(assessed_mask)),
                 "uncertain_count": int(np.sum(~assessed_mask)),
                 "quality_rejected_count": len(rejected_test),

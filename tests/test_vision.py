@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
@@ -63,8 +65,16 @@ def test_quality_gate_passes_clean_and_flags_degradations() -> None:
     framed = _render_synthetic_fundus(512, grade=2, eye_side="OD", rng=rng, degradation="poorly_framed")
     qa_framed = assess_quality(framed, cfg.vision)
     assert qa_framed.passed is False
+    assert qa_framed.overall_score <= 59.0
     framing_check = next(c for c in qa_framed.checks if c.name == "framing")
     assert framing_check.passed is False
+
+    # Low-resolution thumbnails (e.g. 64x64) must never bypass quality gating via upscaling
+    tiny = cv2.resize(clean, (64, 64), interpolation=cv2.INTER_AREA)
+    qa_tiny = assess_quality(tiny, cfg.vision)
+    assert qa_tiny.passed is False
+    assert qa_tiny.overall_score <= 59.0
+    assert any("resolution" in r.lower() for r in qa_tiny.failure_reasons)
 
 
 def test_preprocessing_and_feature_extraction() -> None:
@@ -88,3 +98,8 @@ def test_preprocessing_and_feature_extraction() -> None:
     assert all(math.isfinite(v) for v in feat_0.features.values())
     assert feat_4.features["dark_cand_count"] > feat_0.features["dark_cand_count"]
     assert feat_4.features["bright_cand_count"] > feat_0.features["bright_cand_count"]
+
+    # Confirm normalized_bgr is actively consumed by feature extraction
+    perturbed_norm = np.clip(prep_0.normalized_bgr.astype(np.int16) + 25, 0, 255).astype(np.uint8)
+    feat_perturbed = extract_fundus_features(replace(prep_0, normalized_bgr=perturbed_norm), cfg.vision)
+    assert feat_perturbed.features["rgb_g_mean"] != feat_0.features["rgb_g_mean"]

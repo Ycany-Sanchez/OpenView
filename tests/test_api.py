@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import yaml
 from fastapi.testclient import TestClient
 
+from opensight.cli import main as cli_main
 from opensight.config import AppConfig
 from opensight.web import create_app
+from opensight.web.app import _safe_filename_part
 
 
 def test_fastapi_endpoints_end_to_end(
@@ -104,3 +107,29 @@ def test_fastapi_endpoints_end_to_end(
     assert exp_sample.status_code == 200
     assert exp_sample.json()["status"] == "unable_to_assess"
     assert exp_sample.json()["stages"] == []
+
+
+def test_security_helpers_cli_and_untrained_503(tmp_path: Path, test_config_path: Path) -> None:
+    # Filename sanitization strips header-injection / path characters
+    assert _safe_filename_part('bad"\r\n../../id;x') == "bad_.._.._id_x"
+    assert _safe_filename_part("...") == "sample"
+
+    # CLI exits cleanly with code 1 on missing config
+    assert cli_main(["--config", str(tmp_path / "missing.yaml"), "train"]) == 1
+
+    # Untrained model returns HTTP 503 with structured error
+    raw = yaml.safe_load(test_config_path.read_text(encoding="utf-8"))
+    empty_art = tmp_path / "empty_artifacts"
+    raw["artifacts"]["output_dir"] = str(empty_art)
+    raw["artifacts"]["model_path"] = str(empty_art / "model.joblib")
+    raw["artifacts"]["metadata_path"] = str(empty_art / "model_meta.json")
+    raw["artifacts"]["evaluation_path"] = str(empty_art / "evaluation_report.json")
+    cfg_untrained = tmp_path / "untrained.yaml"
+    cfg_untrained.write_text(yaml.safe_dump(raw), encoding="utf-8")
+
+    app = create_app(config_path=cfg_untrained, bootstrap_demo=False)
+    client = TestClient(app)
+    samples = client.get("/api/samples").json()["samples"]
+    resp = client.get(f"/api/analyze/{samples[0]['image_id']}")
+    assert resp.status_code == 503
+    assert resp.json()["error_type"] == "model_not_trained"

@@ -8,10 +8,7 @@
 project:
   name: "OpenSight"
   version: "0.1.0"
-  research_notice: >-
-    Educational research prototype only — not a diagnostic tool or medical
-    device. Outputs are unvalidated research scores and must never be used
-    for medical diagnosis, screening, or treatment decisions.
+  research_notice: "Research prototype only. Not a diagnostic tool or medical device."
 
 dataset:
   mode: "synthetic_demo"

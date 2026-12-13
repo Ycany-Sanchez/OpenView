@@ -110,10 +110,7 @@ def analyze_image_path(
         research_score: float | None = None
         predicted_binary: int | None = None
         research_signal = "unable_to_assess"
-        explanation = (
-            "Image failed OpenCV quality validation and was flagged unsuitable for analysis: "
-            + " ".join(quality.failure_reasons)
-        )
+        explanation = "Failed quality gate: " + " ".join(quality.failure_reasons)
         feature_highlights: list[dict[str, Any]] = []
     else:
         vec = np.asarray(
@@ -130,31 +127,22 @@ def analyze_image_path(
             outcome_label = "Unable to Assess"
             predicted_binary = None
             research_signal = "uncertain"
-            explanation = (
-                f"Model research score ({prob:.2f}) falls within the configured uncertainty band "
-                f"({u_low:.2f} to {u_high:.2f}). OpenSight defers uncertain outputs rather than forcing a label."
-            )
+            explanation = f"Score ({prob:.2f}) falls in the {u_low:.2f}–{u_high:.2f} uncertainty band."
         else:
             status = "assessed"
             deferral_reason = None
             predicted_binary = 1 if prob >= threshold else 0
             if predicted_binary == 1:
                 research_signal = "higher_research_signal"
-                outcome_label = f"Higher Research Score ({config.dataset.target_label_display})"
+                outcome_label = "Higher Research Score"
                 explanation = (
-                    f"Model research score ({prob:.2f}) meets or exceeds the decision threshold ({threshold:.2f}) "
-                    f"and lies outside the uncertainty band ({u_low:.2f} to {u_high:.2f}) "
-                    f"for the single dataset label '{config.dataset.target_label_name}'. "
-                    "This is an unvalidated research output, not a clinical diagnosis."
+                    f"Referable DR research output (score {prob:.2f} >= {threshold:.2f}). Not a diagnosis."
                 )
             else:
                 research_signal = "lower_research_signal"
-                outcome_label = f"Lower Research Score ({config.dataset.negative_label_display})"
+                outcome_label = "Lower Research Score"
                 explanation = (
-                    f"Model research score ({prob:.2f}) is below the decision threshold ({threshold:.2f}) "
-                    f"and lies outside the uncertainty band ({u_low:.2f} to {u_high:.2f}) "
-                    f"for the single dataset label '{config.dataset.target_label_name}'. "
-                    "A low research score never rules out eye disease."
+                    f"Non-referable research output (score {prob:.2f} < {threshold:.2f}). Does not rule out disease."
                 )
 
     stages: list[dict[str, str]] = []
@@ -162,38 +150,38 @@ def analyze_image_path(
         stages = [
             {
                 "key": "original",
-                "title": "Original Fundus",
-                "caption": "Raw image decoded from the configured dataset without modification.",
+                "title": "Original",
+                "caption": "Raw dataset image.",
                 "image_uri": encode_image_data_uri(prep.original_bgr),
             },
             {
                 "key": "roi_overlay",
-                "title": "Retinal FOV Detection",
-                "caption": "OpenCV circular aperture contour, enclosing disc, and framing bounding box.",
+                "title": "FOV Mask",
+                "caption": "Detected retinal aperture and framing bounds.",
                 "image_uri": encode_image_data_uri(prep.roi_overlay_bgr),
             },
             {
                 "key": "cropped",
-                "title": "Canonical Crop",
-                "caption": f"Retinal field of view tightly cropped and normalized to {config.vision.target_size}x{config.vision.target_size}px.",
+                "title": "Crop",
+                "caption": f"Canonical {config.vision.target_size}x{config.vision.target_size} retinal crop.",
                 "image_uri": encode_image_data_uri(prep.cropped_bgr),
             },
             {
                 "key": "green_clahe",
-                "title": "Green Channel + CLAHE",
-                "caption": "Contrast-limited adaptive equalization on the green channel to accentuate vessels and dark spots.",
+                "title": "Green CLAHE",
+                "caption": "Gain-normalized green channel with CLAHE contrast.",
                 "image_uri": encode_image_data_uri(prep.green_clahe),
             },
             {
                 "key": "normalized",
-                "title": "Illumination Normalized",
-                "caption": "Resolution-scaled Gaussian background subtraction with LAB lightness equalization.",
+                "title": "Normalized",
+                "caption": "Illumination-corrected fundus with LAB equalization.",
                 "image_uri": encode_image_data_uri(prep.normalized_bgr),
             },
             {
                 "key": "candidate_overlay",
-                "title": "Candidate Regions (CV)",
-                "caption": "Unvalidated computer-vision candidate dark spots (cyan) and bright patches (gold) inside the rim-eroded FOV.",
+                "title": "CV Regions",
+                "caption": "Unvalidated dark (cyan) and bright (gold) candidate blobs.",
                 "image_uri": encode_image_data_uri(feat_res.candidate_overlay_bgr),
             },
         ]

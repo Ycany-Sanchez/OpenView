@@ -15,9 +15,8 @@ from opensight.exceptions import MissingDataError
 from opensight.modeling.infer import analyze_image_path, load_trained_model
 
 CLINICAL_LIMITATION_NOTICE = (
-    "Results on a dataset do not establish clinical performance. These metrics reflect "
-    "offline evaluation on a single configured research split (synthetic demo or retrospective "
-    "public images) and must not be used to infer clinical validity, safety, or diagnostic accuracy."
+    "Results on a dataset do not establish clinical performance. "
+    "Offline research split metrics only — not validated for medical care."
 )
 
 

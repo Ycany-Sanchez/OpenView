@@ -20,9 +20,9 @@
     <div class="safety-strip" role="note">
       <div class="container safety-inner">
         <p id="global-safety-text">
-          Educational research prototype only. Not a diagnostic tool or medical device. Never provides diagnoses or treatment advice.
+          Research prototype only. Not a diagnostic tool or medical device.
         </p>
-        <span id="dataset-mode-tag" class="mode-badge">Loading dataset</span>
+        <span id="dataset-mode-tag" class="mode-badge">Loading</span>
       </div>
     </div>
 
@@ -88,21 +88,21 @@
             <div class="hero-bottom-bar" data-hero-reveal>
               <div class="hero-statement">
                 <p class="hero-lead">
-                  An open computer-vision research prototype for single-label retinal fundus screening: OpenCV quality gating, vascular and contrast preprocessing, and explicit uncertainty deferral for referable diabetic retinopathy.
+                  Retinal fundus quality gating and referable diabetic retinopathy screening research.
                 </p>
                 <div class="hero-facts">
-                  <span id="hero-dataset-summary">Synthetic demo ready locally</span>
+                  <span id="hero-dataset-summary">Synthetic demo</span>
                   <span class="hairline-sep" aria-hidden="true"></span>
-                  <span id="hero-split-summary">Patient-grouped splits verified</span>
+                  <span id="hero-split-summary">0 patient overlap</span>
                 </div>
               </div>
 
               <div class="hero-cta-group">
                 <button type="button" class="btn-solid" data-jump-view="inspector">
-                  Inspect Dataset Samples
+                  Inspect Samples
                 </button>
                 <button type="button" class="btn-outline" data-jump-view="evaluation">
-                  Explore Evaluation Metrics
+                  View Evaluation
                 </button>
               </div>
             </div>
@@ -112,9 +112,9 @@
         <!-- Chapter 1: Scroll-Expanding Optical Aperture Portal + Live OpenCV Split Shutter -->
         <section class="portal-chapter" id="chapter-portal">
           <div class="container portal-intro" data-scroll-reveal>
-            <h2 class="section-heading">Inside the optical preprocessing pipeline</h2>
+            <h2 class="section-heading">Preprocessing</h2>
             <p class="section-lead">
-              Drag the vertical shutter across a live OpenCV-processed fundus specimen from the active dataset to compare the canonical crop against green-channel CLAHE, illumination normalization, and candidate computer-vision regions.
+              Drag the shutter to compare raw fundus with live OpenCV stages.
             </p>
           </div>
 
@@ -156,10 +156,10 @@
                 </div>
 
                 <div class="portal-controls-col">
-                  <p class="portal-specimen-id" id="hero-specimen-label">Loading optical specimen</p>
-                  <h3 class="portal-subhead" id="portal-layer-title">Green Channel + CLAHE</h3>
+                  <p class="portal-specimen-id" id="hero-specimen-label">Loading specimen</p>
+                  <h3 class="portal-subhead" id="portal-layer-title">Green CLAHE</h3>
                   <p class="portal-description" id="portal-layer-desc">
-                    Extracts the hemoglobin-sensitive green channel and applies contrast-limited adaptive histogram equalization inside the retinal mask so vessels and dark micro-spots stand out cleanly.
+                    Gain-normalized green channel with CLAHE contrast.
                   </p>
 
                   <div class="channel-switcher" role="radiogroup" aria-label="OpenCV spectral comparison layer">
@@ -167,10 +167,10 @@
                       Green CLAHE
                     </button>
                     <button type="button" class="channel-btn" data-layer="normalized" aria-checked="false" role="radio">
-                      Illumination Norm
+                      Normalized
                     </button>
                     <button type="button" class="channel-btn" data-layer="candidate_overlay" aria-checked="false" role="radio">
-                      Candidate Regions
+                      CV Regions
                     </button>
                   </div>
 
@@ -198,9 +198,9 @@
         <section class="editorial-chapter" id="chapter-quality">
           <div class="container">
             <div class="chapter-split-head" data-scroll-reveal>
-              <h2 class="section-heading">Every image clears an OpenCV quality gate before scoring</h2>
+              <h2 class="section-heading">Quality Gate</h2>
               <p class="section-lead">
-                Fundus images that are blurry, severely dark, overexposed, or poorly framed are rejected upfront and reported as Unable to Assess rather than pushed through the classifier.
+                Blurry, dark, low-res, or clipped frames stop at Unable to Assess.
               </p>
             </div>
 
@@ -208,12 +208,12 @@
               <article class="gate-row">
                 <div class="gate-number-col">
                   <span class="gate-big-num tabular-num" id="gate-focus-thresh">&ge; 18.0</span>
-                  <span class="gate-unit">Laplacian variance</span>
+                  <span class="gate-unit">Laplacian var</span>
                 </div>
                 <div class="gate-copy-col">
-                  <h3>Focus &amp; Sharpness</h3>
+                  <h3>Focus &amp; Resolution</h3>
                   <p>
-                    Resizes every frame to a canonical 512 px width and evaluates variance of Laplacian strictly inside the rim-eroded retinal interior so blur checks stay consistent across camera resolutions.
+                    Checks native resolution (&ge; 256 px) and interior sharpness inside the eroded retinal mask.
                   </p>
                 </div>
               </article>
@@ -221,12 +221,12 @@
               <article class="gate-row">
                 <div class="gate-number-col">
                   <span class="gate-big-num tabular-num" id="gate-exposure-thresh">38&ndash;215</span>
-                  <span class="gate-unit">FOV mean intensity</span>
+                  <span class="gate-unit">FOV brightness</span>
                 </div>
                 <div class="gate-copy-col">
-                  <h3>Illumination &amp; Exposure</h3>
+                  <h3>Exposure</h3>
                   <p>
-                    Measures mean brightness alongside shadowed and clipped highlight ratios solely inside the circular retinal field of view, preventing black camera borders from skewing exposure stats.
+                    Flags underexposed, overexposed, or clipped retinal interiors while ignoring black borders.
                   </p>
                 </div>
               </article>
@@ -234,12 +234,12 @@
               <article class="gate-row">
                 <div class="gate-number-col">
                   <span class="gate-big-num tabular-num" id="gate-framing-thresh">&ge; 22%</span>
-                  <span class="gate-unit">Retinal FOV coverage</span>
+                  <span class="gate-unit">FOV coverage</span>
                 </div>
                 <div class="gate-copy-col">
-                  <h3>Retinal Framing &amp; Aperture</h3>
+                  <h3>Framing</h3>
                   <p>
-                    Checks aperture area ratio, contour circularity, bounding aspect ratio, center offset, and edge clipping to flag eccentric or partial fundus captures before modeling.
+                    Validates aperture area, circularity, aspect ratio, and centering before scoring.
                   </p>
                 </div>
               </article>
@@ -252,41 +252,38 @@
           <div class="container">
             <div class="scope-grid">
               <div class="scope-copy" data-scroll-reveal>
-                <h2 class="section-heading">One dataset label, zero forced calls in the uncertainty zone</h2>
+                <h2 class="section-heading">Uncertainty Deferral</h2>
                 <p class="section-lead">
-                  OpenSight maps APTOS 2019 ICDR grades 0 and 1 to Non-Referable, and grades 2, 3, and 4 to Referable Diabetic Retinopathy. Images from the same person stay in a single split whenever patient IDs are available.
-                </p>
-                <p class="body-note">
-                  When a quality-passing sample scores inside the configured uncertainty band, OpenSight withholds a binary call and outputs Unable to Assess while transparently showing the raw research probability.
+                  Maps ICDR 0&ndash;1 vs 2&ndash;4 with patient-grouped splits. Borderline scores defer to Unable to Assess.
                 </p>
               </div>
 
               <div class="scope-diagram" data-scroll-reveal>
                 <div class="band-bar">
                   <div class="band-seg band-lower">
-                    <span class="band-range tabular-num">0.00 to <span id="landing-u-low">0.35</span></span>
-                    <strong>Lower Research Signal</strong>
-                    <p>Non-referable range (ICDR 0&ndash;1). Never rules out eye disease.</p>
+                    <span class="band-range tabular-num">0.00&ndash;<span id="landing-u-low">0.35</span></span>
+                    <strong>Lower Signal</strong>
+                    <p>Non-referable range. Never rules out disease.</p>
                   </div>
                   <div class="band-seg band-uncertain">
-                    <span class="band-range tabular-num" id="landing-u-band">0.35 to 0.65</span>
+                    <span class="band-range tabular-num" id="landing-u-band">0.35&ndash;0.65</span>
                     <strong>Unable to Assess</strong>
-                    <p>Uncertain probability band deferred instead of forcing a binary output.</p>
+                    <p>Deferred borderline score.</p>
                   </div>
                   <div class="band-seg band-higher">
-                    <span class="band-range tabular-num"><span id="landing-u-high">0.65</span> to 1.00</span>
-                    <strong>Higher Research Signal</strong>
-                    <p>Referable DR range (ICDR 2&ndash;4). Unvalidated research score only.</p>
+                    <span class="band-range tabular-num"><span id="landing-u-high">0.65</span>&ndash;1.00</span>
+                    <strong>Higher Signal</strong>
+                    <p>Referable DR research range only.</p>
                   </div>
                 </div>
 
                 <div class="scope-ledger-strip">
                   <div>
-                    <span class="meta-label">Active Dataset</span>
+                    <span class="meta-label">Dataset</span>
                     <strong id="scope-dataset-name">Synthetic Demo</strong>
                   </div>
                   <div>
-                    <span class="meta-label">Quality Gate Pass</span>
+                    <span class="meta-label">Quality Pass</span>
                     <strong id="scope-quality-ratio" class="tabular-num">--</strong>
                   </div>
                   <div>
@@ -304,19 +301,19 @@
           <div class="container footer-top-grid">
             <div class="footer-note-block">
               <p class="footer-headline">
-                Built for transparent computer-vision education and reproducible retinal preprocessing research.
+                Open retinal screening research.
               </p>
               <p class="footer-safety">
-                Not clinically validated and not a medical device. Operates exclusively on de-identified public dataset schemas or locally synthesized demo images — never collects personal eye photos.
+                Not clinically validated and not a medical device. Uses public dataset schemas or synthetic demo images only — no personal photos collected.
               </p>
             </div>
 
             <div class="footer-actions">
               <button type="button" class="btn-light" data-jump-view="inspector">
-                Launch Sample Inspector
+                Sample Inspector
               </button>
               <button type="button" class="btn-outline-light" data-jump-view="evaluation">
-                Open Evaluation Report
+                Evaluation Report
               </button>
             </div>
           </div>
@@ -336,19 +333,19 @@
             <div>
               <h1 class="workbench-title">Sample Inspector</h1>
               <p class="workbench-sub">
-                Select a configured dataset image to inspect OpenCV retinal detection, quality thresholds, preprocessing stages, and the model's research output. No personal eye photos are uploaded or stored.
+                Configured dataset images only. No personal uploads.
               </p>
             </div>
 
             <div class="quick-picks" aria-label="Quick sample shortcuts">
-              <label class="blind-toggle" title="Toggle visibility of dataset ICDR ground-truth grades">
+              <label class="blind-toggle" title="Toggle dataset ICDR ground-truth grades">
                 <input type="checkbox" id="reveal-labels-toggle" />
-                <span>Reveal Dataset Labels</span>
+                <span>Reveal Labels</span>
               </label>
-              <button type="button" class="chip-btn" id="pick-clean-btn">Quality Passed</button>
-              <button type="button" class="chip-btn" id="pick-failed-btn">Quality Flagged</button>
-              <button type="button" class="chip-btn" id="pick-uncertain-btn">Uncertain Band</button>
-              <a class="chip-btn chip-link" id="export-sample-json" href="#" download>Export Sample JSON</a>
+              <button type="button" class="chip-btn" id="pick-clean-btn">Passed</button>
+              <button type="button" class="chip-btn" id="pick-failed-btn">Flagged</button>
+              <button type="button" class="chip-btn" id="pick-uncertain-btn">Uncertain</button>
+              <a class="chip-btn chip-link" id="export-sample-json" href="#" download>Export JSON</a>
             </div>
           </div>
 
@@ -433,14 +430,12 @@
               <div class="plate stage-plate">
                 <div class="plate-head">
                   <div>
-                    <h3 class="plate-title">OpenCV Preprocessing Pipeline</h3>
-                    <p class="plate-caption" id="active-stage-caption">
-                      Select a stage below to inspect retinal FOV isolation, CLAHE enhancement, and candidate CV regions.
-                    </p>
+                    <h3 class="plate-title">OpenCV Stages</h3>
+                    <p class="plate-caption" id="active-stage-caption">Raw dataset image.</p>
                   </div>
                   <label class="loupe-check">
                     <input type="checkbox" id="inspector-loupe-toggle" checked />
-                    <span>Optical Loupe</span>
+                    <span>Loupe</span>
                   </label>
                 </div>
 
@@ -456,7 +451,7 @@
               <div class="details-two-col">
                 <div class="plate">
                   <div class="plate-head">
-                    <h3 class="plate-title">Image Quality Gate</h3>
+                    <h3 class="plate-title">Quality Gate</h3>
                     <span class="state-pill tabular-num" id="overall-quality-score">--</span>
                   </div>
                   <div id="quality-checks-list" class="checks-stack"></div>
@@ -464,12 +459,9 @@
 
                 <div class="plate">
                   <div class="plate-head">
-                    <h3 class="plate-title">Top OpenCV Features</h3>
+                    <h3 class="plate-title">Top CV Features</h3>
                     <span class="meta-line tabular-num" id="candidate-summary">--</span>
                   </div>
-                  <p class="plate-caption">
-                    Computer-vision features driving this research score (candidate regions are unvalidated).
-                  </p>
                   <div id="feature-highlights-list" class="features-stack"></div>
                 </div>
               </div>
@@ -484,33 +476,33 @@
       <section id="view-evaluation" class="app-view" aria-label="Dataset Evaluation View" hidden>
         <div class="container workbench-wrap">
           <div class="clinical-notice-plate" role="note">
-            <h2>Results on a dataset do not establish clinical performance</h2>
+            <h2>Results on a dataset do not establish clinical performance.</h2>
             <p id="eval-clinical-notice">
-              These metrics summarize offline behavior on a single configured research split only and must not be interpreted as diagnostic validity or suitability for clinical care.
+              Offline research split metrics only — not validated for medical care.
             </p>
           </div>
 
           <div class="workbench-head">
             <div>
-              <h1 class="workbench-title">Evaluation Report</h1>
-              <p class="workbench-sub" id="eval-dataset-subtitle">Loading evaluation report...</p>
+              <h1 class="workbench-title">Evaluation</h1>
+              <p class="workbench-sub" id="eval-dataset-subtitle">Loading evaluation...</p>
             </div>
 
             <div class="eval-head-controls">
               <div class="segmented-tabs" role="radiogroup" aria-label="Evaluation subset">
                 <button type="button" class="seg-btn is-active" data-eval-subset="assessed" aria-checked="true" role="radio">
-                  Assessed Subset (Post-Deferral)
+                  Assessed
                 </button>
                 <button type="button" class="seg-btn" data-eval-subset="all_quality_passing" aria-checked="false" role="radio">
-                  All Quality-Passing Images
+                  All Quality-Passing
                 </button>
               </div>
               <div class="export-actions">
                 <a class="chip-btn chip-link" id="export-eval-csv" href="/api/export/evaluation.csv" download>
-                  Export Audit CSV
+                  CSV
                 </a>
                 <a class="chip-btn chip-link" id="export-eval-json" href="/api/export/evaluation.json" download>
-                  Export Audit JSON
+                  JSON
                 </a>
               </div>
             </div>
@@ -521,19 +513,14 @@
           <!-- Interactive Operating-Threshold & Uncertainty Band Explorer -->
           <div class="plate explorer-plate" aria-label="Exploratory operating threshold and uncertainty band simulator">
             <div class="plate-head">
-              <div>
-                <h3 class="plate-title">Operating-Point &amp; Uncertainty Explorer</h3>
-                <p class="plate-caption">
-                  Explore how threshold and uncertainty-band settings trade off sensitivity, specificity, and deferral coverage on this split. Offline research exploration only.
-                </p>
-              </div>
-              <button type="button" class="chip-btn" id="reset-policy-btn">Reset to Config Defaults</button>
+              <h3 class="plate-title">Operating Point</h3>
+              <button type="button" class="chip-btn" id="reset-policy-btn">Reset</button>
             </div>
 
             <div class="explorer-sliders">
               <label class="slider-control">
                 <div class="slider-head">
-                  <span>Decision Threshold</span>
+                  <span>Threshold</span>
                   <strong class="tabular-num" id="slider-threshold-val">0.50</strong>
                 </div>
                 <input
@@ -548,8 +535,8 @@
 
               <label class="slider-control">
                 <div class="slider-head">
-                  <span>Uncertainty Band Half-Width</span>
-                  <strong class="tabular-num" id="slider-uncertainty-val">0.35 to 0.65 (&plusmn;0.15)</strong>
+                  <span>Uncertainty Band</span>
+                  <strong class="tabular-num" id="slider-uncertainty-val">0.35&ndash;0.65</strong>
                 </div>
                 <input
                   type="range"
@@ -566,24 +553,22 @@
           <!-- Core KPI Strip -->
           <div class="kpi-row">
             <div class="plate kpi-box">
-              <span class="meta-label">Sensitivity (TPR)</span>
+              <span class="meta-label">Sensitivity</span>
               <strong class="kpi-num tabular-num" id="metric-sensitivity">--</strong>
-              <span class="kpi-sub">True positive rate on referable DR label</span>
             </div>
             <div class="plate kpi-box">
-              <span class="meta-label">Specificity (TNR)</span>
+              <span class="meta-label">Specificity</span>
               <strong class="kpi-num tabular-num" id="metric-specificity">--</strong>
-              <span class="kpi-sub">True negative rate on non-referable label</span>
             </div>
             <div class="plate kpi-box">
               <span class="meta-label">ROC-AUC</span>
               <strong class="kpi-num tabular-num" id="metric-roc-auc">--</strong>
-              <span class="kpi-sub" id="metric-roc-note">Area under receiver operating curve</span>
+              <span class="kpi-sub" id="metric-roc-note"></span>
             </div>
             <div class="plate kpi-box">
-              <span class="meta-label">Assessment Coverage</span>
+              <span class="meta-label">Coverage</span>
               <strong class="kpi-num tabular-num" id="metric-coverage">--</strong>
-              <span class="kpi-sub" id="metric-coverage-note">Test images scored outside deferral gates</span>
+              <span class="kpi-sub" id="metric-coverage-note"></span>
             </div>
           </div>
 
@@ -594,35 +579,32 @@
                 <h3 class="plate-title">Confusion Matrix</h3>
                 <span class="meta-line tabular-num" id="cm-sample-count">n = 0</span>
               </div>
-              <p class="plate-caption">
-                Rows show configured dataset labels; columns show thresholded research signals.
-              </p>
 
               <div class="cm-grid">
                 <div class="cm-header-row">
                   <span></span>
-                  <span>Lower Signal (0)</span>
-                  <span>Higher Signal (1)</span>
+                  <span>Lower (0)</span>
+                  <span>Higher (1)</span>
                 </div>
                 <div class="cm-body-row">
-                  <span class="cm-axis">Non-Referable (0)</span>
+                  <span class="cm-axis">Non-Ref (0)</span>
                   <div class="cm-box cm-correct">
-                    <span>True Negative</span>
+                    <span>TN</span>
                     <strong class="tabular-num" id="cm-tn">0</strong>
                   </div>
                   <div class="cm-box cm-error">
-                    <span>False Positive</span>
+                    <span>FP</span>
                     <strong class="tabular-num" id="cm-fp">0</strong>
                   </div>
                 </div>
                 <div class="cm-body-row">
-                  <span class="cm-axis">Referable DR (1)</span>
+                  <span class="cm-axis">Referable (1)</span>
                   <div class="cm-box cm-error">
-                    <span>False Negative</span>
+                    <span>FN</span>
                     <strong class="tabular-num" id="cm-fn">0</strong>
                   </div>
                   <div class="cm-box cm-correct">
-                    <span>True Positive</span>
+                    <span>TP</span>
                     <strong class="tabular-num" id="cm-tp">0</strong>
                   </div>
                 </div>
@@ -634,7 +616,7 @@
             <div class="plate">
               <div class="plate-head">
                 <h3 class="plate-title">ROC Curve</h3>
-                <span class="meta-line tabular-num" id="roc-hover-readout">Hover curve points to inspect thresholds</span>
+                <span class="meta-line tabular-num" id="roc-hover-readout"></span>
               </div>
               <div class="roc-wrap" id="roc-svg-wrap"></div>
             </div>
@@ -643,20 +625,14 @@
           <!-- Deferral Breakdown & Global Feature Importances -->
           <div class="eval-two-col">
             <div class="plate">
-              <h3 class="plate-title">Quality Gate &amp; Uncertainty Deferral</h3>
-              <p class="plate-caption">
-                Flow of held-out test samples through OpenCV quality checks and the model uncertainty band.
-              </p>
+              <h3 class="plate-title">Deferrals &amp; Splits</h3>
               <div class="deferral-bar" id="deferral-bar"></div>
               <div class="deferral-stats tabular-num" id="deferral-legend"></div>
               <div class="split-audit-box" id="split-integrity-box"></div>
             </div>
 
             <div class="plate">
-              <h3 class="plate-title">Global Feature Importances</h3>
-              <p class="plate-caption">
-                Relative importance of classical OpenCV features inside the trained research classifier.
-              </p>
+              <h3 class="plate-title">Feature Importances</h3>
               <div class="importance-list" id="importance-bars"></div>
             </div>
           </div>
@@ -664,12 +640,8 @@
           <!-- Held-Out Test Split Table -->
           <div class="plate">
             <div class="plate-head">
-              <div>
-                <h3 class="plate-title">Held-Out Test Split Samples</h3>
-                <p class="plate-caption">
-                  Click any sample row to inspect its OpenCV quality metrics and preprocessing stages.
-                </p>
-              </div>
+              <h3 class="plate-title">Test Split Samples</h3>
+              <span class="meta-line">Click row to inspect</span>
             </div>
             <div class="table-wrap">
               <table class="data-table">

@@ -12,19 +12,19 @@ const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
 
 const LAYER_INFO = {
   green_clahe: {
-    title: "Green Channel + CLAHE",
+    title: "Green CLAHE",
     short: "Green CLAHE",
-    desc: "Extracts the hemoglobin-sensitive green channel and applies contrast-limited adaptive histogram equalization inside the retinal mask so vessels and dark micro-spots stand out cleanly.",
+    desc: "Gain-normalized green channel with CLAHE local contrast.",
   },
   normalized: {
-    title: "Illumination Normalized",
-    short: "Illumination Norm",
-    desc: "Subtracts a resolution-scaled Gaussian lighting estimate and equalizes LAB lightness so uneven flash falloff across different fundus cameras is flattened.",
+    title: "Normalized",
+    short: "Normalized",
+    desc: "Gaussian illumination correction with LAB lightness equalization.",
   },
   candidate_overlay: {
-    title: "Candidate Regions (CV)",
-    short: "Candidate Regions",
-    desc: "Highlights unvalidated computer-vision dark-spot (cyan) and bright-patch (gold) candidate blobs inside the rim-eroded retinal interior. Candidate blobs are never confirmed clinical lesions.",
+    title: "CV Regions",
+    short: "CV Regions",
+    desc: "Unvalidated dark (cyan) and bright (gold) candidate blobs inside the eroded FOV.",
   },
 };
 
@@ -379,15 +379,15 @@ async function loadInitialStatus(shutterController) {
       modeTag.classList.toggle("is-synthetic", Boolean(status.dataset.is_synthetic));
     }
 
-    const kind = status.dataset.is_synthetic ? "Synthetic demo" : "Public dataset";
-    setTxt("hero-dataset-summary", `${kind}: ${status.dataset.total_images} fundus images`);
+    const kind = status.dataset.is_synthetic ? "synthetic" : "dataset";
+    setTxt("hero-dataset-summary", `${status.dataset.total_images} ${kind} images`);
 
     if (status.splits) {
       setTxt(
         "hero-split-summary",
         status.splits.patient_grouping_used
-          ? `Patient-grouped splits (${status.splits.patient_overlap_count} overlap)`
-          : "Stratified image-level split (no patient IDs)"
+          ? `${status.splits.patient_overlap_count} patient overlap`
+          : "Image-level split (no patient IDs)"
       );
     }
 
@@ -400,11 +400,11 @@ async function loadInitialStatus(shutterController) {
     const uHigh = status.modeling.uncertainty_high.toFixed(2);
     setTxt("landing-u-low", uLow);
     setTxt("landing-u-high", uHigh);
-    setTxt("landing-u-band", `${uLow} to ${uHigh}`);
+    setTxt("landing-u-band", `${uLow}-${uHigh}`);
     setTxt("scope-dataset-name", status.dataset.is_synthetic ? "Synthetic Demo" : status.dataset.mode);
     setTxt(
       "scope-quality-ratio",
-      `${status.dataset.quality_passed_images} / ${status.dataset.total_images} passed`
+      `${status.dataset.quality_passed_images} / ${status.dataset.total_images}`
     );
     setTxt(
       "scope-patient-overlap",
@@ -412,11 +412,8 @@ async function loadInitialStatus(shutterController) {
     );
 
     // Populate optical portal specimen & metrics
-    const tag = specimen.is_synthetic ? "Synthetic specimen" : "Dataset specimen";
-    setTxt(
-      "hero-specimen-label",
-      `${tag}: ${specimen.image_id} (${specimen.split || "dataset"} split, ICDR grade ${specimen.raw_grade})`
-    );
+    const tag = specimen.is_synthetic ? "Synthetic" : "Dataset";
+    setTxt("hero-specimen-label", `${tag} ${specimen.image_id} (${specimen.split || "data"})`);
     setTxt("portal-quality-score", `${specimen.quality_score.toFixed(0)}/100`);
     setTxt("portal-focus-var", specimen.laplacian_variance.toFixed(1));
     setTxt("portal-fov-cov", `${specimen.fov_coverage_pct.toFixed(1)}%`);
@@ -609,14 +606,13 @@ function renderAnalysisResult(data) {
   const labelMeta =
     s.raw_grade !== undefined
       ? appState.revealLabels
-        ? `Grade ${s.raw_grade} (${s.binary_label === 1 ? "Referable DR" : "Non-Referable"})`
-        : "Dataset label hidden (Blind Review)"
+        ? `G${s.raw_grade} (${s.binary_label === 1 ? "Referable" : "Non-Ref"})`
+        : "Blind Review"
       : null;
   const metaParts = [
     s.image_id || "Image",
-    s.is_synthetic ? "Synthetic Demo" : "Dataset Image",
-    s.split ? `Split: ${s.split}` : null,
-    s.patient_id ? `Patient: ${s.patient_id}` : null,
+    s.split || null,
+    s.patient_id || null,
     labelMeta,
   ].filter(Boolean);
 
@@ -710,10 +706,10 @@ function renderAnalysisResult(data) {
     const top = document.createElement("div");
     top.className = "check-top";
     const nameEl = document.createElement("strong");
-    nameEl.textContent = `${chk.label} (${chk.passed ? "Pass" : "Flagged"})`;
+    nameEl.textContent = chk.label;
     const valEl = document.createElement("span");
     valEl.className = "check-metric-val tabular-num";
-    valEl.textContent = `${chk.value.toFixed(1)} ${chk.unit} (target ${chk.threshold_summary})`;
+    valEl.textContent = `${chk.value.toFixed(1)} (${chk.threshold_summary})`;
     top.appendChild(nameEl);
     top.appendChild(valEl);
 
@@ -724,13 +720,14 @@ function renderAnalysisResult(data) {
     fill.style.width = `${Math.max(4, Math.min(100, chk.score))}%`;
     track.appendChild(fill);
 
-    const detail = document.createElement("p");
-    detail.className = "check-detail";
-    detail.textContent = chk.failure_reason || chk.detail;
-
     row.appendChild(top);
     row.appendChild(track);
-    row.appendChild(detail);
+    if (chk.failure_reason) {
+      const detail = document.createElement("p");
+      detail.className = "check-detail";
+      detail.textContent = chk.failure_reason;
+      row.appendChild(detail);
+    }
     qList.appendChild(row);
   });
 
@@ -742,8 +739,7 @@ function renderAnalysisResult(data) {
   if (!data.feature_highlights || data.feature_highlights.length === 0) {
     const msg = document.createElement("p");
     msg.className = "plate-caption";
-    msg.textContent =
-      "Model feature scoring was skipped because the image did not pass the OpenCV quality gate.";
+    msg.textContent = "Skipped (failed quality gate).";
     fList.appendChild(msg);
   } else {
     data.feature_highlights.forEach((feat) => {
@@ -754,7 +750,7 @@ function renderAnalysisResult(data) {
       const title = document.createElement("strong");
       title.textContent = feat.description;
       const small = document.createElement("small");
-      small.textContent = `${feat.name} (importance ${(feat.importance * 100).toFixed(1)}%)`;
+      small.textContent = `${(feat.importance * 100).toFixed(1)}% weight`;
       left.appendChild(title);
       left.appendChild(small);
 
@@ -882,8 +878,8 @@ function syncPolicySliders() {
   if (uncVal) {
     uncVal.textContent =
       halfWidth <= 0.001
-        ? "Disabled (0.00)"
-        : `${low.toFixed(2)} to ${high.toFixed(2)} (+/-${halfWidth.toFixed(2)})`;
+        ? "Off"
+        : `${low.toFixed(2)}–${high.toFixed(2)}`;
   }
 
   const csvLink = document.getElementById("export-eval-csv");
@@ -931,7 +927,7 @@ function renderEvaluationReport() {
   document.getElementById("eval-clinical-notice").textContent = report.clinical_limitation_notice;
   const ds = report.dataset;
   document.getElementById("eval-dataset-subtitle").textContent =
-    `${ds.display_name} (${report.split_name} split, label: ${ds.target_label_display})`;
+    `${ds.display_name} (${report.split_name} split)`;
 
   const metrics =
     appState.evalSubset === "assessed"
@@ -943,11 +939,10 @@ function renderEvaluationReport() {
   document.getElementById("metric-specificity").textContent = fmtPct(metrics.specificity);
   document.getElementById("metric-roc-auc").textContent =
     metrics.roc_auc === null ? "N/A" : metrics.roc_auc.toFixed(3);
-  document.getElementById("metric-roc-note").textContent =
-    metrics.roc_auc_note || "Receiver operating characteristic area under curve";
+  document.getElementById("metric-roc-note").textContent = metrics.roc_auc_note || "";
   document.getElementById("metric-coverage").textContent = fmtPct(def.coverage_rate);
   document.getElementById("metric-coverage-note").textContent =
-    `${def.assessed_count} assessed of ${def.total_samples} held-out test images`;
+    `${def.assessed_count} / ${def.total_samples} images`;
 
   const cm = metrics.confusion_matrix;
   document.getElementById("cm-sample-count").textContent = `n = ${metrics.n_samples}`;
@@ -1118,18 +1113,16 @@ function renderDeferralAndSplits(report) {
   box.replaceChildren();
   if (si) {
     const modeNote = si.patient_grouping_used
-      ? `Patient-grouped splitting active (${si.patient_overlap_count} overlapping patients across train/val/test).`
-      : si.warning || "Stratified image-level split used.";
+      ? `Patient-grouped (${si.patient_overlap_count} overlap)`
+      : si.warning || "Image-level split";
     const title = document.createElement("strong");
-    title.textContent = "Split Integrity: ";
+    title.textContent = `${modeNote} — `;
     box.appendChild(title);
-    box.appendChild(document.createTextNode(modeNote));
-    box.appendChild(document.createElement("br"));
     const countsSpan = document.createElement("span");
     countsSpan.textContent =
-      `Train: ${si.counts_by_split.train.total} imgs (${si.patients_by_split.train} pts)  |  ` +
-      `Val: ${si.counts_by_split.val.total} imgs (${si.patients_by_split.val} pts)  |  ` +
-      `Test: ${si.counts_by_split.test.total} imgs (${si.patients_by_split.test} pts)`;
+      `Train ${si.counts_by_split.train.total} (${si.patients_by_split.train} pts)  |  ` +
+      `Val ${si.counts_by_split.val.total} (${si.patients_by_split.val} pts)  |  ` +
+      `Test ${si.counts_by_split.test.total} (${si.patients_by_split.test} pts)`;
     box.appendChild(countsSpan);
   }
 }

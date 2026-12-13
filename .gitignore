@@ -1,0 +1,19 @@
+# Python & environments
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# Generated data & model artifacts (reproducible via CLI)
+data/
+artifacts/
+
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/
+*.log

@@ -1,0 +1,102 @@
+# OpenSight Default Configuration (Synthetic Demo Mode)
+# ------------------------------------------------------------------
+# Runs completely out of the box using a clearly labeled locally
+# generated synthetic fundus dataset. To switch to a de-identified
+# public APTOS 2019 dataset, use config/aptos2019.yaml or override
+# OPENSIGHT_CONFIG=/path/to/your_config.yaml.
+
+project:
+  name: "OpenSight"
+  version: "0.1.0"
+  research_notice: >-
+    Educational research prototype only — not a diagnostic tool or medical
+    device. Outputs are unvalidated research scores and must never be used
+    for medical diagnosis, screening, or treatment decisions.
+
+dataset:
+  mode: "synthetic_demo"
+  display_name: "OpenSight Synthetic Demo Fundus Dataset"
+  is_synthetic: true
+  data_dir: "data/synthetic_demo"
+  images_dir: "data/synthetic_demo/images"
+  labels_csv: "data/synthetic_demo/labels.csv"
+  id_column: "id_code"
+  label_column: "diagnosis"
+  patient_id_column: "patient_id"
+  supported_extensions: [".png", ".jpg", ".jpeg", ".tif", ".tiff"]
+  target_label_name: "referable_dr"
+  target_label_display: "Referable Diabetic Retinopathy (ICDR >= 2)"
+  negative_label_display: "Non-Referable (ICDR 0-1)"
+  positive_grades: [2, 3, 4]
+  negative_grades: [0, 1]
+  synthetic:
+    num_patients: 48
+    images_per_patient_min: 2
+    images_per_patient_max: 3
+    image_size: 512
+    degraded_fraction: 0.14
+    random_seed: 42
+
+splits:
+  train_ratio: 0.65
+  val_ratio: 0.15
+  test_ratio: 0.20
+  random_seed: 42
+  require_patient_grouping_when_available: true
+
+vision:
+  fov_min_intensity: 12
+  morph_kernel_size: 7
+  rim_erosion_px: 14
+  target_size: 512
+  focus_resize_width: 512
+  clahe_clip_limit: 2.0
+  clahe_tile_grid_size: 8
+  illumination_sigma_fraction: 0.0333
+  quality:
+    min_laplacian_var: 18.0
+    focus_poor: 5.0
+    focus_good: 95.0
+    min_brightness: 38.0
+    max_brightness: 215.0
+    exposure_good_low: 65.0
+    exposure_good_high: 165.0
+    max_dark_pixel_fraction: 0.45
+    max_bright_pixel_fraction: 0.28
+    min_fov_area_ratio: 0.22
+    max_fov_area_ratio: 0.96
+    max_aspect_ratio: 1.38
+    min_circularity: 0.58
+    max_center_offset_ratio: 0.22
+  features:
+    shade_median_kernel: 51
+    dark_k_sigma: 2.8
+    bright_k_sigma: 3.1
+    min_candidate_area: 5
+    max_candidate_area: 2600
+    small_candidate_max_area: 45
+    max_dark_elongation: 3.2
+    min_dark_solidity: 0.45
+
+modeling:
+  algorithm: "random_forest"  # random_forest | logistic_regression | extra_trees
+  random_seed: 42
+  n_estimators: 240
+  max_depth: 8
+  min_samples_leaf: 2
+  calibrate_probabilities: true
+  decision_threshold: 0.50
+  uncertainty_low: 0.35
+  uncertainty_high: 0.65
+
+artifacts:
+  output_dir: "artifacts"
+  model_path: "artifacts/model.joblib"
+  metadata_path: "artifacts/model_meta.json"
+  splits_path: "artifacts/splits.csv"
+  evaluation_path: "artifacts/evaluation_report.json"
+
+server:
+  host: "127.0.0.1"
+  port: 8000
+  auto_bootstrap_demo: true

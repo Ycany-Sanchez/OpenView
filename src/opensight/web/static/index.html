@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenSight — Retinal Fundus Research Prototype</title>
+    <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+    <link
+      href="https://api.fontshare.com/v2/css?f[]=zodiak@400,500,700&f[]=satoshi@400,500,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <!-- Ambient luminous aqueous optical atmosphere -->
+    <div class="aqueous-backdrop" aria-hidden="true">
+      <div class="caustic-pool caustic-pool-a"></div>
+      <div class="caustic-pool caustic-pool-b"></div>
+      <div class="caustic-pool caustic-pool-c"></div>
+    </div>
+
+    <!-- Top research boundary notice + floating Spatial Liquid Glass navigation dock -->
+    <header class="site-header">
+      <div class="safety-ribbon" role="note">
+        <p id="global-safety-text">
+          Educational research prototype only. Not a diagnostic tool or medical device. Never provides diagnoses or treatment advice.
+        </p>
+        <span id="dataset-mode-tag" class="dataset-mode-tag">Loading dataset</span>
+      </div>
+
+      <div class="nav-shell">
+        <a href="#overview" class="brand-mark" data-nav-trigger="overview" aria-label="OpenSight Overview">
+          <svg class="brand-aperture" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+            <circle cx="16" cy="16" r="13.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.65" />
+            <circle cx="16" cy="16" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <circle cx="19.5" cy="14" r="2.2" fill="currentColor" />
+          </svg>
+          <span class="brand-wordmark">OpenSight</span>
+        </a>
+
+        <nav class="liquid-nav-dock" aria-label="Primary views">
+          <div class="liquid-nav-indicator" id="nav-pill-indicator" aria-hidden="true"></div>
+          <button type="button" class="nav-pill is-active" data-view="overview" aria-pressed="true">
+            Overview
+          </button>
+          <button type="button" class="nav-pill" data-view="inspector" aria-pressed="false">
+            Sample Inspector
+          </button>
+          <button type="button" class="nav-pill" data-view="evaluation" aria-pressed="false">
+            Evaluation
+          </button>
+        </nav>
+
+        <button type="button" class="glass-action-btn compact-cta" data-jump-view="inspector">
+          Open Workbench
+        </button>
+      </div>
+    </header>
+
+    <main id="app-main">
+      <!-- =================================================================
+           VIEW 1: EXPRESSIVE LANDING PAGE (Theme 9 — Spatial Liquid Glass)
+           ================================================================= -->
+      <section id="view-overview" class="app-view is-active" aria-label="OpenSight Overview">
+        <!-- Hero Optical Stage (100dvh) -->
+        <div class="hero-stage" id="hero-stage">
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <h1 class="hero-title" data-reveal="hero">OpenSight</h1>
+              <p class="hero-lead" data-reveal="hero">
+                An open computer-vision research prototype examining retinal fundus quality gating, OpenCV vessel and lesion preprocessing, and uncertainty-aware scoring for one binary dataset label: referable diabetic retinopathy.
+              </p>
+
+              <div class="hero-actions" data-reveal="hero">
+                <button type="button" class="glass-primary-btn" data-jump-view="inspector">
+                  Inspect Dataset Samples
+                </button>
+                <button type="button" class="glass-secondary-btn" data-jump-view="evaluation">
+                  Explore Evaluation Metrics
+                </button>
+              </div>
+
+              <div class="hero-research-fact" data-reveal="hero">
+                <span id="hero-dataset-summary">Synthetic demo ready locally</span>
+                <span class="fact-divider" aria-hidden="true"></span>
+                <span id="hero-split-summary">Patient-grouped splits verified</span>
+              </div>
+            </div>
+
+            <!-- Signature Interactive Toy: Refractive Ophthalmoscope Lens -->
+            <div class="hero-optics-column" data-reveal="optics">
+              <div class="ophthalmoscope-wrapper">
+                <div
+                  class="optical-stage"
+                  id="optical-stage"
+                  role="img"
+                  aria-label="Interactive retinal fundus specimen with refractive ophthalmoscope lens"
+                  tabindex="0"
+                >
+                  <img
+                    id="stage-base-img"
+                    class="stage-image"
+                    alt="Canonical cropped retinal fundus specimen"
+                    draggable="false"
+                  />
+
+                  <!-- Pointer-tracked refractive liquid-glass lens revealing live OpenCV layer -->
+                  <div class="refractive-lens" id="refractive-lens" aria-hidden="true">
+                    <div class="lens-magnifier" id="lens-magnifier">
+                      <img id="lens-reveal-img" class="lens-reveal-image" alt="" draggable="false" />
+                    </div>
+                    <div class="lens-caustic-rim"></div>
+                    <div class="lens-specular-glint"></div>
+                    <div class="lens-reticle"></div>
+                  </div>
+
+                  <!-- Live optical stage readout -->
+                  <div class="stage-caption-pill">
+                    <span id="hero-specimen-label">Loading optical specimen</span>
+                  </div>
+                </div>
+
+                <p class="lens-hint" id="lens-hint">
+                  Glide across the retina to refract live OpenCV layers through the glass lens.
+                </p>
+
+                <!-- Fluid Morphing Spectral Layer Dock (GSAP Flip) -->
+                <div class="spectral-dock" id="spectral-dock" role="radiogroup" aria-label="OpenCV spectral lens layer">
+                  <div class="spectral-pill-indicator" id="spectral-pill-indicator" aria-hidden="true"></div>
+                  <button type="button" class="spectral-btn is-active" data-layer="green_clahe" aria-checked="true" role="radio">
+                    Green CLAHE
+                  </button>
+                  <button type="button" class="spectral-btn" data-layer="normalized" aria-checked="false" role="radio">
+                    Illumination Norm
+                  </button>
+                  <button type="button" class="spectral-btn" data-layer="candidate_overlay" aria-checked="false" role="radio">
+                    Candidate Regions
+                  </button>
+                  <button type="button" class="spectral-btn" data-layer="cropped" aria-checked="false" role="radio">
+                    Canonical Fundus
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chapter 1: Optical Quality Gate (floating glass apertures in full-bleed space) -->
+        <section class="chapter-section chapter-quality" id="chapter-quality">
+          <div class="chapter-header" data-scroll-reveal>
+            <h2 class="chapter-title">Every retina passes an optical quality gate first</h2>
+            <p class="chapter-body">
+              Before any classifier computes a score, OpenSight isolates the circular retinal field of view, strips vignetted rims, and checks focus, exposure, and framing. Blurry, dark, overexposed, or clipped frames stop at Unable to Assess.
+            </p>
+          </div>
+
+          <div class="aperture-constellation" data-scroll-reveal>
+            <article class="optical-aperture" tabindex="0">
+              <div class="aperture-ring">
+                <span class="aperture-metric" id="gate-focus-thresh">&ge; 18.0</span>
+                <span class="aperture-unit">Laplacian var</span>
+              </div>
+              <h3>Focus &amp; Sharpness</h3>
+              <p>
+                Measured inside the eroded retinal interior after resizing to a canonical 512 px width so blur detection stays consistent across camera resolutions.
+              </p>
+            </article>
+
+            <article class="optical-aperture aperture-elevated" tabindex="0">
+              <div class="aperture-ring">
+                <span class="aperture-metric" id="gate-exposure-thresh">38&ndash;215</span>
+                <span class="aperture-unit">FOV intensity</span>
+              </div>
+              <h3>Illumination &amp; Exposure</h3>
+              <p>
+                Evaluates mean brightness along with shadowed and clipped highlight fractions strictly within the retinal aperture, excluding dark camera borders.
+              </p>
+            </article>
+
+            <article class="optical-aperture" tabindex="0">
+              <div class="aperture-ring">
+                <span class="aperture-metric" id="gate-framing-thresh">&ge; 22%</span>
+                <span class="aperture-unit">FOV coverage</span>
+              </div>
+              <h3>Retinal Framing</h3>
+              <p>
+                Checks aperture coverage, circularity, aspect ratio, and centering to reject off-center, severely clipped, or non-fundus images before modeling.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <!-- Chapter 2: Single-Label Scope, Patient Splits & Uncertainty Refraction Band -->
+        <section class="chapter-section chapter-scope" id="chapter-scope">
+          <div class="scope-layout">
+            <div class="scope-narrative" data-scroll-reveal>
+              <h2 class="chapter-title">One research label, explicit uncertainty</h2>
+              <p class="chapter-body">
+                OpenSight maps the five APTOS 2019 ICDR grades into one binary research label: non-referable (grades 0 and 1) versus referable diabetic retinopathy (grades 2, 3, and 4). All images from the same person stay inside a single split whenever patient IDs are available.
+              </p>
+              <p class="chapter-body">
+                When a quality-passing fundus receives a research score inside the configured uncertainty zone, OpenSight refuses to force a decision and reports Unable to Assess alongside the raw score.
+              </p>
+            </div>
+
+            <div class="refraction-spectrum-stage" data-scroll-reveal>
+              <div class="spectrum-track-glass">
+                <div class="spectrum-zone zone-lower">
+                  <span class="zone-range">0.00 to <span id="landing-u-low">0.35</span></span>
+                  <strong>Lower Research Signal</strong>
+                  <p>Non-referable label range (ICDR 0&ndash;1). Never rules out eye disease.</p>
+                </div>
+
+                <div class="spectrum-zone zone-uncertain">
+                  <span class="zone-range"><span id="landing-u-band">0.35 to 0.65</span></span>
+                  <strong>Unable to Assess</strong>
+                  <p>Uncertain score band deferred instead of forcing a binary output.</p>
+                </div>
+
+                <div class="spectrum-zone zone-higher">
+                  <span class="zone-range"><span id="landing-u-high">0.65</span> to 1.00</span>
+                  <strong>Higher Research Signal</strong>
+                  <p>Referable DR label range (ICDR 2&ndash;4). Unvalidated research output only.</p>
+                </div>
+              </div>
+
+              <div class="scope-live-strip">
+                <div>
+                  <span class="scope-stat-label">Active Dataset</span>
+                  <strong id="scope-dataset-name">Synthetic Demo</strong>
+                </div>
+                <div>
+                  <span class="scope-stat-label">Quality Gate Pass</span>
+                  <strong id="scope-quality-ratio" class="tabular-num">--</strong>
+                </div>
+                <div>
+                  <span class="scope-stat-label">Patient Overlap</span>
+                  <strong id="scope-patient-overlap" class="tabular-num">0</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Signature Theme 9 Closing Footer: Floating Translucent Optical Glass Dock -->
+        <footer class="closing-horizon" data-scroll-reveal>
+          <div class="horizon-glow" aria-hidden="true"></div>
+          <div class="floating-footer-dock">
+            <div class="footer-brand-block">
+              <h2 class="footer-wordmark">OpenSight</h2>
+              <p class="footer-disclaimer">
+                Research-only computer vision prototype. Uses de-identified public dataset schemas or locally generated synthetic demo data. No personal eye images are collected or stored.
+              </p>
+            </div>
+
+            <div class="footer-dock-actions">
+              <button type="button" class="glass-primary-btn" data-jump-view="inspector">
+                Launch Sample Inspector
+              </button>
+              <button type="button" class="glass-secondary-btn" data-jump-view="evaluation">
+                Review Dataset Evaluation
+              </button>
+            </div>
+          </div>
+        </footer>
+      </section>
+
+      <!-- =================================================================
+           VIEW 2: SAMPLE INSPECTOR WORKBENCH
+           ================================================================= -->
+      <section id="view-inspector" class="app-view" aria-label="Dataset Sample Inspector" hidden>
+        <div class="workbench-container">
+          <div class="workbench-header">
+            <div>
+              <h1 class="workbench-title">Sample Inspector</h1>
+              <p class="workbench-subtitle">
+                Select an image from the configured dataset to inspect OpenCV retinal detection, quality checks, preprocessing stages, and the model's research score. No personal eye photos are uploaded or stored.
+              </p>
+            </div>
+
+            <div class="quick-demo-picks" aria-label="Quick sample filters">
+              <button type="button" class="glass-chip-btn" id="pick-clean-btn">Sample: Quality Passed</button>
+              <button type="button" class="glass-chip-btn" id="pick-failed-btn">Sample: Quality Flagged</button>
+              <button type="button" class="glass-chip-btn" id="pick-uncertain-btn">Sample: Uncertain Band</button>
+            </div>
+          </div>
+
+          <div class="inspector-layout">
+            <!-- Left Sidebar: Configured Dataset Image Selector -->
+            <aside class="glass-panel sample-browser" aria-label="Dataset image catalog">
+              <div class="browser-controls">
+                <input
+                  type="search"
+                  id="sample-search"
+                  class="glass-input"
+                  placeholder="Filter by image ID or patient ID..."
+                  aria-label="Search dataset images"
+                />
+
+                <div class="filter-row">
+                  <select id="filter-split" class="glass-select" aria-label="Filter by data split">
+                    <option value="all">All splits</option>
+                    <option value="test">Test split</option>
+                    <option value="val">Validation split</option>
+                    <option value="train">Train split</option>
+                  </select>
+
+                  <select id="filter-quality" class="glass-select" aria-label="Filter by quality gate">
+                    <option value="all">All quality</option>
+                    <option value="passed">Quality passed</option>
+                    <option value="failed">Quality flagged</option>
+                  </select>
+                </div>
+
+                <div class="filter-row">
+                  <select id="filter-label" class="glass-select" aria-label="Filter by dataset label">
+                    <option value="all">All labels</option>
+                    <option value="1">Referable DR (2-4)</option>
+                    <option value="0">Non-Referable (0-1)</option>
+                  </select>
+                  <span class="catalog-count tabular-num" id="catalog-count">0 images</span>
+                </div>
+              </div>
+
+              <div class="sample-list" id="sample-list" role="listbox" aria-label="Dataset samples">
+                <!-- Populated dynamically -->
+              </div>
+            </aside>
+
+            <!-- Right Main Area: Live OpenCV Inspector & Research Output -->
+            <div class="inspector-main" id="inspector-main">
+              <div id="inspector-error" class="glass-alert is-danger" hidden role="alert"></div>
+
+              <!-- Research Output Hero Card -->
+              <div class="glass-panel outcome-panel" id="outcome-panel">
+                <div class="outcome-top">
+                  <div>
+                    <span class="outcome-context" id="sample-meta-line">Select a dataset sample to begin inspection</span>
+                    <h2 class="outcome-heading" id="outcome-heading">Waiting for sample</h2>
+                  </div>
+                  <div class="score-readout-block">
+                    <span class="score-caption">Research Score</span>
+                    <strong class="score-value tabular-num" id="outcome-score">--</strong>
+                  </div>
+                </div>
+
+                <!-- Score Gauge with Uncertainty Band -->
+                <div class="score-gauge-wrap" aria-label="Research score relative to uncertainty band">
+                  <div class="score-gauge-track">
+                    <div class="score-uncertainty-zone" id="gauge-uncertainty-zone">
+                      <span>Uncertainty band</span>
+                    </div>
+                    <div class="score-marker" id="gauge-marker" hidden></div>
+                  </div>
+                  <div class="score-gauge-ticks tabular-num">
+                    <span>0.00</span>
+                    <span id="gauge-low-label">0.35</span>
+                    <span id="gauge-thr-label">0.50</span>
+                    <span id="gauge-high-label">0.65</span>
+                    <span>1.00</span>
+                  </div>
+                </div>
+
+                <p class="outcome-explanation" id="outcome-explanation"></p>
+                <p class="outcome-safety-note" id="outcome-safety-note"></p>
+              </div>
+
+              <!-- OpenCV Preprocessing Stage Viewer -->
+              <div class="glass-panel stage-viewer-panel">
+                <div class="panel-header-row">
+                  <div>
+                    <h3 class="panel-title">OpenCV Preprocessing Pipeline</h3>
+                    <p class="panel-caption" id="active-stage-caption">
+                      Inspect each retinal processing step from raw input to candidate regions.
+                    </p>
+                  </div>
+                  <label class="loupe-toggle">
+                    <input type="checkbox" id="inspector-loupe-toggle" checked />
+                    <span>Optical Loupe</span>
+                  </label>
+                </div>
+
+                <div class="primary-stage-frame" id="primary-stage-frame">
+                  <img id="primary-stage-img" class="primary-stage-img" alt="Selected OpenCV preprocessing stage" />
+                  <div class="inspector-loupe" id="inspector-loupe" aria-hidden="true"></div>
+                </div>
+
+                <div class="stage-strip" id="stage-strip" role="tablist" aria-label="OpenCV preprocessing stages">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+
+              <!-- Quality Gate & Feature Highlights Two-Column Grid -->
+              <div class="inspector-details-grid">
+                <div class="glass-panel quality-panel">
+                  <div class="panel-header-row">
+                    <h3 class="panel-title">Image Quality Gate</h3>
+                    <span class="overall-quality-badge tabular-num" id="overall-quality-score">--</span>
+                  </div>
+                  <div id="quality-checks-list" class="quality-checks-list"></div>
+                </div>
+
+                <div class="glass-panel features-panel">
+                  <div class="panel-header-row">
+                    <h3 class="panel-title">Top OpenCV Features</h3>
+                    <span class="candidate-summary tabular-num" id="candidate-summary">--</span>
+                  </div>
+                  <p class="panel-caption">
+                    Computer-vision features driving this research score (candidate regions are unvalidated).
+                  </p>
+                  <div id="feature-highlights-list" class="feature-highlights-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           VIEW 3: EVALUATION DASHBOARD
+           ================================================================= -->
+      <section id="view-evaluation" class="app-view" aria-label="Dataset Evaluation View" hidden>
+        <div class="workbench-container">
+          <div class="clinical-warning-banner" role="note">
+            <h2>Results on a dataset do not establish clinical performance</h2>
+            <p id="eval-clinical-notice">
+              These metrics summarize offline behavior on a single configured research split only and must not be interpreted as diagnostic validity or suitability for clinical care.
+            </p>
+          </div>
+
+          <div class="workbench-header eval-header-bar">
+            <div>
+              <h1 class="workbench-title">Evaluation Report</h1>
+              <p class="workbench-subtitle" id="eval-dataset-subtitle">Loading evaluation report...</p>
+            </div>
+
+            <div class="eval-mode-switch" role="radiogroup" aria-label="Evaluation subset">
+              <button type="button" class="eval-tab-btn is-active" data-eval-subset="assessed" aria-checked="true" role="radio">
+                Assessed Subset (Post-Deferral)
+              </button>
+              <button type="button" class="eval-tab-btn" data-eval-subset="all_quality_passing" aria-checked="false" role="radio">
+                All Quality-Passing Images
+              </button>
+            </div>
+          </div>
+
+          <div id="eval-error" class="glass-alert is-danger" hidden role="alert"></div>
+
+          <!-- Core Metrics Row -->
+          <div class="eval-kpi-grid" id="eval-kpi-grid">
+            <div class="glass-panel kpi-surface">
+              <span class="kpi-label">Sensitivity (TPR)</span>
+              <strong class="kpi-value tabular-num" id="metric-sensitivity">--</strong>
+              <span class="kpi-note">True positive rate on referable DR label</span>
+            </div>
+            <div class="glass-panel kpi-surface">
+              <span class="kpi-label">Specificity (TNR)</span>
+              <strong class="kpi-value tabular-num" id="metric-specificity">--</strong>
+              <span class="kpi-note">True negative rate on non-referable label</span>
+            </div>
+            <div class="glass-panel kpi-surface">
+              <span class="kpi-label">ROC-AUC</span>
+              <strong class="kpi-value tabular-num" id="metric-roc-auc">--</strong>
+              <span class="kpi-note" id="metric-roc-note">Area under receiver operating curve</span>
+            </div>
+            <div class="glass-panel kpi-surface">
+              <span class="kpi-label">Assessment Coverage</span>
+              <strong class="kpi-value tabular-num" id="metric-coverage">--</strong>
+              <span class="kpi-note" id="metric-coverage-note">Test images scored outside deferral gates</span>
+            </div>
+          </div>
+
+          <!-- Confusion Matrix + Interactive SVG ROC Curve -->
+          <div class="eval-charts-grid">
+            <div class="glass-panel cm-panel">
+              <div class="panel-header-row">
+                <h3 class="panel-title">Confusion Matrix</h3>
+                <span class="panel-meta tabular-num" id="cm-sample-count">n = 0</span>
+              </div>
+              <p class="panel-caption">
+                Rows show configured dataset labels; columns show thresholded research signals.
+              </p>
+
+              <div class="cm-wrapper">
+                <div class="cm-col-headers">
+                  <span></span>
+                  <span>Lower Signal (0)</span>
+                  <span>Higher Signal (1)</span>
+                </div>
+                <div class="cm-row">
+                  <span class="cm-row-label">Non-Referable (0)</span>
+                  <div class="cm-cell cm-tn">
+                    <span class="cm-tag">True Negative</span>
+                    <strong class="tabular-num" id="cm-tn">0</strong>
+                  </div>
+                  <div class="cm-cell cm-fp">
+                    <span class="cm-tag">False Positive</span>
+                    <strong class="tabular-num" id="cm-fp">0</strong>
+                  </div>
+                </div>
+                <div class="cm-row">
+                  <span class="cm-row-label">Referable DR (1)</span>
+                  <div class="cm-cell cm-fn">
+                    <span class="cm-tag">False Negative</span>
+                    <strong class="tabular-num" id="cm-fn">0</strong>
+                  </div>
+                  <div class="cm-cell cm-tp">
+                    <span class="cm-tag">True Positive</span>
+                    <strong class="tabular-num" id="cm-tp">0</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="secondary-metrics-row tabular-num" id="secondary-metrics-row">
+                <!-- Precision, NPV, F1, Accuracy -->
+              </div>
+            </div>
+
+            <div class="glass-panel roc-panel">
+              <div class="panel-header-row">
+                <h3 class="panel-title">ROC Curve</h3>
+                <span class="panel-meta tabular-num" id="roc-hover-readout">Hover curve points to inspect thresholds</span>
+              </div>
+              <div class="roc-svg-wrap" id="roc-svg-wrap">
+                <!-- Inline accessible SVG rendered by JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Deferral Breakdown + Split Integrity & Feature Importance -->
+          <div class="eval-charts-grid">
+            <div class="glass-panel deferral-panel">
+              <h3 class="panel-title">Quality Gate &amp; Uncertainty Deferral</h3>
+              <p class="panel-caption">
+                Breakdown of how held-out test samples flowed through OpenCV quality validation and the uncertainty band.
+              </p>
+              <div class="deferral-bar" id="deferral-bar" aria-label="Test split deferral breakdown"></div>
+              <div class="deferral-legend tabular-num" id="deferral-legend"></div>
+
+              <div class="split-integrity-box" id="split-integrity-box"></div>
+            </div>
+
+            <div class="glass-panel importance-panel">
+              <h3 class="panel-title">Global Feature Importances</h3>
+              <p class="panel-caption">
+                Relative importance of OpenCV features in the trained research classifier.
+              </p>
+              <div class="importance-bars" id="importance-bars"></div>
+            </div>
+          </div>
+
+          <!-- Test Samples Breakdown Table -->
+          <div class="glass-panel test-table-panel">
+            <div class="panel-header-row">
+              <div>
+                <h3 class="panel-title">Held-Out Test Split Samples</h3>
+                <p class="panel-caption">
+                  Click any sample row to open its full OpenCV preprocessing and quality audit in the Sample Inspector.
+                </p>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="eval-table">
+                <thead>
+                  <tr>
+                    <th>Image ID</th>
+                    <th>Patient ID</th>
+                    <th>Dataset Grade</th>
+                    <th>Quality Gate</th>
+                    <th>Research Score</th>
+                    <th>Outcome</th>
+                  </tr>
+                </thead>
+                <tbody id="eval-samples-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/static/app.js"></script>
+  </body>
+</html>

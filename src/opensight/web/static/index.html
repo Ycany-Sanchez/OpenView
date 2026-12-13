@@ -113,11 +113,11 @@
                     <div class="lens-specular-glint"></div>
                     <div class="lens-reticle"></div>
                   </div>
+                </div>
 
-                  <!-- Live optical stage readout -->
-                  <div class="stage-caption-pill">
-                    <span id="hero-specimen-label">Loading optical specimen</span>
-                  </div>
+                <!-- Live optical stage readout placed cleanly below circular aperture -->
+                <div class="stage-caption-pill">
+                  <span id="hero-specimen-label">Loading optical specimen</span>
                 </div>
 
                 <p class="lens-hint" id="lens-hint">
@@ -131,13 +131,13 @@
                     Green CLAHE
                   </button>
                   <button type="button" class="spectral-btn" data-layer="normalized" aria-checked="false" role="radio">
-                    Illumination Norm
+                    Normalized
                   </button>
                   <button type="button" class="spectral-btn" data-layer="candidate_overlay" aria-checked="false" role="radio">
-                    Candidate Regions
+                    Candidates
                   </button>
                   <button type="button" class="spectral-btn" data-layer="cropped" aria-checked="false" role="radio">
-                    Canonical Fundus
+                    Fundus
                   </button>
                 </div>
               </div>
@@ -300,15 +300,15 @@
                 <div class="filter-row">
                   <select id="filter-split" class="glass-select" aria-label="Filter by data split">
                     <option value="all">All splits</option>
-                    <option value="test">Test split</option>
-                    <option value="val">Validation split</option>
-                    <option value="train">Train split</option>
+                    <option value="test">Test</option>
+                    <option value="val">Validation</option>
+                    <option value="train">Train</option>
                   </select>
 
                   <select id="filter-quality" class="glass-select" aria-label="Filter by quality gate">
                     <option value="all">All quality</option>
-                    <option value="passed">Quality passed</option>
-                    <option value="failed">Quality flagged</option>
+                    <option value="passed">Passed</option>
+                    <option value="failed">Flagged</option>
                   </select>
                 </div>
 

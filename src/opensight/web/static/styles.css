@@ -403,11 +403,11 @@ body {
 
 .ophthalmoscope-wrapper {
   width: 100%;
-  max-width: 500px;
+  max-width: 540px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
 }
 
 .optical-stage {
@@ -440,6 +440,12 @@ body {
   height: 100%;
   object-fit: cover;
   display: block;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.stage-image.is-loaded {
+  opacity: 1;
 }
 
 /* Physical Curved Liquid Glass Ophthalmoscope Lens */
@@ -481,6 +487,12 @@ body {
   object-fit: cover;
   transform-origin: top left;
   will-change: transform;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.lens-reveal-image.is-loaded {
+  opacity: 1;
 }
 
 .lens-caustic-rim {
@@ -519,19 +531,15 @@ body {
 }
 
 .stage-caption-pill {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
-  padding: 6px 14px;
+  max-width: 100%;
+  padding: 6px 16px;
   border-radius: var(--radius-pill);
-  background: rgba(6, 16, 28, 0.76);
-  border: 1px solid rgba(222, 242, 255, 0.24);
+  background: rgba(8, 22, 38, 0.72);
+  border: 1px solid rgba(222, 242, 255, 0.22);
   backdrop-filter: blur(14px);
-  font-size: 0.78rem;
+  font-size: 0.79rem;
   color: var(--ink-primary);
-  white-space: nowrap;
-  pointer-events: none;
+  text-align: center;
 }
 
 .lens-hint {
@@ -545,8 +553,9 @@ body {
 .spectral-dock {
   position: relative;
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
+  max-width: 100%;
   padding: 5px;
   border-radius: var(--radius-pill);
   background: linear-gradient(145deg, rgba(212, 236, 255, 0.11), rgba(8, 22, 38, 0.76));
@@ -575,9 +584,9 @@ body {
   background: transparent;
   color: var(--ink-secondary);
   font-family: var(--font-sans);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 500;
-  padding: 8px 14px;
+  padding: 8px 13px;
   border-radius: var(--radius-pill);
   cursor: pointer;
   white-space: nowrap;
@@ -979,13 +988,16 @@ body {
 .glass-input,
 .glass-select {
   width: 100%;
-  padding: 9px 12px;
+  height: 38px;
+  padding: 0 12px;
   border-radius: 12px;
   background: rgba(6, 15, 26, 0.84);
   border: 1px solid rgba(196, 226, 255, 0.2);
   color: var(--ink-primary);
   font-family: var(--font-sans);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .glass-input::placeholder {
@@ -1794,7 +1806,12 @@ body {
   }
 
   .optical-stage {
-    width: min(100%, 320px);
+    width: min(100%, 310px);
+  }
+
+  .spectral-btn {
+    padding: 7px 9px;
+    font-size: 0.74rem;
   }
 
   .refractive-lens {

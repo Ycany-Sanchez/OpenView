@@ -278,17 +278,18 @@ function initOphthalmoscopeLens() {
 
     if (appState.heroSpecimen && appState.heroSpecimen.layers[layerKey]) {
       revealImg.src = appState.heroSpecimen.layers[layerKey];
+      revealImg.classList.add("is-loaded");
     }
     const labelMap = {
-      green_clahe: "Lens Layer: Green Channel + CLAHE",
-      normalized: "Lens Layer: Illumination Normalized",
-      candidate_overlay: "Lens Layer: Candidate CV Regions",
-      cropped: "Lens Layer: Canonical Fundus (1.24x)",
+      green_clahe: "Green CLAHE",
+      normalized: "Illumination Normalized",
+      candidate_overlay: "Candidate Regions",
+      cropped: "Canonical Fundus (1.24x)",
     };
     const pill = document.getElementById("hero-specimen-label");
     if (pill && appState.heroSpecimen) {
       const tag = appState.heroSpecimen.is_synthetic ? "Synthetic" : "Dataset";
-      pill.textContent = `${tag} ${appState.heroSpecimen.image_id} (${labelMap[layerKey] || ""})`;
+      pill.textContent = `${tag} ${appState.heroSpecimen.image_id} | Lens: ${labelMap[layerKey] || ""}`;
     }
   };
 
@@ -409,6 +410,7 @@ async function loadInitialStatus(lensController) {
     const baseImg = document.getElementById("stage-base-img");
     if (baseImg && specimen.layers.cropped) {
       baseImg.src = specimen.layers.cropped;
+      baseImg.classList.add("is-loaded");
     }
     if (lensController) {
       lensController.selectSpectralLayer(appState.activeHeroLayer, false);

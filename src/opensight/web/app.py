@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +42,12 @@ from opensight.vision import (
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+_SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _safe_filename_part(value: str) -> str:
+    cleaned = _SAFE_FILENAME_RE.sub("_", value).strip("._")
+    return cleaned or "sample"
 
 
 class SimulateThresholdRequest(BaseModel):
@@ -54,6 +62,7 @@ class WorkbenchState:
     def __init__(self, config: AppConfig, bootstrap_demo: bool = True) -> None:
         self.config = config
         self.bootstrap_demo = bootstrap_demo
+        self._lock = threading.RLock()
         self._manifest: DatasetManifest | None = None
         self._model: LoadedModel | None = None
         self._sample_catalog: list[dict[str, Any]] | None = None
@@ -72,12 +81,16 @@ class WorkbenchState:
 
     def get_manifest(self) -> DatasetManifest:
         if self._manifest is None:
-            self._manifest = load_splits_manifest(self.config)
+            with self._lock:
+                if self._manifest is None:
+                    self._manifest = load_splits_manifest(self.config)
         return self._manifest
 
     def get_model(self) -> LoadedModel:
         if self._model is None:
-            self._model = load_trained_model(self.config)
+            with self._lock:
+                if self._model is None:
+                    self._model = load_trained_model(self.config)
         return self._model
 
     def get_record(self, image_id: str) -> SampleRecord:
@@ -94,115 +107,120 @@ class WorkbenchState:
         if self._sample_catalog is not None:
             return self._sample_catalog
 
-        manifest = self.get_manifest()
-        eval_lookup: dict[str, dict[str, Any]] = {}
-        try:
-            report = load_evaluation_report(self.config)
-            for row in report.get("samples", []):
-                eval_lookup[row["image_id"]] = row
-        except MissingDataError:
-            pass
+        with self._lock:
+            if self._sample_catalog is not None:
+                return self._sample_catalog
+            manifest = self.get_manifest()
+            eval_lookup: dict[str, dict[str, Any]] = {}
+            try:
+                report = load_evaluation_report(self.config)
+                for row in report.get("samples", []):
+                    eval_lookup[row["image_id"]] = row
+            except MissingDataError:
+                pass
 
-        catalog: list[dict[str, Any]] = []
-        for rec in manifest.records:
-            eval_row = eval_lookup.get(rec.image_id)
-            if eval_row is not None:
-                q_passed = bool(eval_row["quality_passed"])
-                q_score = float(eval_row["quality_score"])
-                cached_score = eval_row.get("research_score")
-                cached_status = eval_row.get("status")
-            else:
-                try:
-                    img = load_image(rec.image_path, self.config.dataset.supported_extensions)
-                    qa = assess_quality(img, self.config.vision)
-                    q_passed = qa.passed
-                    q_score = round(qa.overall_score, 1)
-                except OpenSightError:
-                    q_passed = False
-                    q_score = 0.0
-                cached_score = None
-                cached_status = "unable_to_assess" if not q_passed else None
+            catalog: list[dict[str, Any]] = []
+            for rec in manifest.records:
+                eval_row = eval_lookup.get(rec.image_id)
+                if eval_row is not None:
+                    q_passed = bool(eval_row["quality_passed"])
+                    q_score = float(eval_row["quality_score"])
+                    cached_score = eval_row.get("research_score")
+                    cached_status = eval_row.get("status")
+                else:
+                    try:
+                        img = load_image(rec.image_path, self.config.dataset.supported_extensions)
+                        qa = assess_quality(img, self.config.vision)
+                        q_passed = qa.passed
+                        q_score = round(qa.overall_score, 1)
+                    except OpenSightError:
+                        q_passed = False
+                        q_score = 0.0
+                    cached_score = None
+                    cached_status = "unable_to_assess" if not q_passed else None
 
-            catalog.append(
-                {
-                    "image_id": rec.image_id,
-                    "split": rec.split,
-                    "raw_grade": rec.raw_grade,
-                    "binary_label": rec.binary_label,
-                    "label_name": rec.label_name,
-                    "label_display": (
-                        self.config.dataset.target_label_display
-                        if rec.binary_label == 1
-                        else self.config.dataset.negative_label_display
-                    ),
-                    "patient_id": rec.patient_id,
-                    "eye_side": rec.eye_side,
-                    "is_synthetic": rec.is_synthetic,
-                    "synthetic_degradation": rec.synthetic_degradation,
-                    "quality_passed": q_passed,
-                    "quality_score": q_score,
-                    "cached_research_score": cached_score,
-                    "cached_status": cached_status,
-                    "thumbnail_url": f"/api/samples/{rec.image_id}/thumbnail",
-                }
-            )
+                catalog.append(
+                    {
+                        "image_id": rec.image_id,
+                        "split": rec.split,
+                        "raw_grade": rec.raw_grade,
+                        "binary_label": rec.binary_label,
+                        "label_name": rec.label_name,
+                        "label_display": (
+                            self.config.dataset.target_label_display
+                            if rec.binary_label == 1
+                            else self.config.dataset.negative_label_display
+                        ),
+                        "patient_id": rec.patient_id,
+                        "eye_side": rec.eye_side,
+                        "is_synthetic": rec.is_synthetic,
+                        "synthetic_degradation": rec.synthetic_degradation,
+                        "quality_passed": q_passed,
+                        "quality_score": q_score,
+                        "cached_research_score": cached_score,
+                        "cached_status": cached_status,
+                        "thumbnail_url": f"/api/samples/{rec.image_id}/thumbnail",
+                    }
+                )
 
-        self._sample_catalog = catalog
-        return catalog
+            self._sample_catalog = catalog
+            return catalog
 
     def get_hero_specimen(self) -> dict[str, Any]:
         """Prepare a crisp, clean fundus sample with OpenCV layers for the interactive lens stage."""
         if self._hero_specimen is not None:
             return self._hero_specimen
 
-        manifest = self.get_manifest()
-        # Pick a clean sample with prominent vascular & candidate details (grade 3 or 2 preferred)
-        candidates = [
-            rec
-            for rec in manifest.records
-            if rec.synthetic_degradation is None and rec.raw_grade in (3, 2, 4)
-        ]
-        if not candidates:
-            candidates = list(manifest.records)
+        with self._lock:
+            if self._hero_specimen is not None:
+                return self._hero_specimen
+            manifest = self.get_manifest()
+            candidates = [
+                rec
+                for rec in manifest.records
+                if rec.synthetic_degradation is None and rec.raw_grade in (3, 2, 4)
+            ]
+            if not candidates:
+                candidates = list(manifest.records)
 
-        chosen = candidates[0]
-        for rec in candidates:
-            try:
-                img = load_image(rec.image_path, self.config.dataset.supported_extensions)
-                qa = assess_quality(img, self.config.vision)
-                if qa.passed:
-                    chosen = rec
-                    break
-            except OpenSightError:
-                continue
+            chosen = candidates[0]
+            for rec in candidates:
+                try:
+                    img = load_image(rec.image_path, self.config.dataset.supported_extensions)
+                    qa = assess_quality(img, self.config.vision)
+                    if qa.passed:
+                        chosen = rec
+                        break
+                except OpenSightError:
+                    continue
 
-        img = load_image(chosen.image_path, self.config.dataset.supported_extensions)
-        qa = assess_quality(img, self.config.vision)
-        prep = preprocess_fundus(img, self.config.vision, qa)
-        feat_res = extract_fundus_features(prep, self.config.vision)
+            img = load_image(chosen.image_path, self.config.dataset.supported_extensions)
+            qa = assess_quality(img, self.config.vision)
+            prep = preprocess_fundus(img, self.config.vision, qa)
+            feat_res = extract_fundus_features(prep, self.config.vision)
 
-        self._hero_specimen = {
-            "image_id": chosen.image_id,
-            "is_synthetic": chosen.is_synthetic,
-            "split": chosen.split,
-            "raw_grade": chosen.raw_grade,
-            "eye_side": chosen.eye_side,
-            "quality_score": round(qa.overall_score, 1),
-            "laplacian_variance": round(qa.metrics["laplacian_variance"], 1),
-            "mean_brightness": round(qa.metrics["mean_brightness"], 1),
-            "fov_coverage_pct": round(qa.metrics["fov_area_ratio"] * 100.0, 1),
-            "dark_candidates": int(round(feat_res.features["dark_cand_count"])),
-            "bright_candidates": int(round(feat_res.features["bright_cand_count"])),
-            "layers": {
-                "cropped": encode_image_data_uri(prep.cropped_bgr, max_dim=640, quality=92),
-                "green_clahe": encode_image_data_uri(prep.green_clahe, max_dim=640, quality=92),
-                "normalized": encode_image_data_uri(prep.normalized_bgr, max_dim=640, quality=92),
-                "candidate_overlay": encode_image_data_uri(
-                    feat_res.candidate_overlay_bgr, max_dim=640, quality=92
-                ),
-            },
-        }
-        return self._hero_specimen
+            self._hero_specimen = {
+                "image_id": chosen.image_id,
+                "is_synthetic": chosen.is_synthetic,
+                "split": chosen.split,
+                "raw_grade": chosen.raw_grade,
+                "eye_side": chosen.eye_side,
+                "quality_score": round(qa.overall_score, 1),
+                "laplacian_variance": round(qa.metrics["laplacian_variance"], 1),
+                "mean_brightness": round(qa.metrics["mean_brightness"], 1),
+                "fov_coverage_pct": round(qa.metrics["fov_area_ratio"] * 100.0, 1),
+                "dark_candidates": int(round(feat_res.features["dark_cand_count"])),
+                "bright_candidates": int(round(feat_res.features["bright_cand_count"])),
+                "layers": {
+                    "cropped": encode_image_data_uri(prep.cropped_bgr, max_dim=640, quality=92),
+                    "green_clahe": encode_image_data_uri(prep.green_clahe, max_dim=640, quality=92),
+                    "normalized": encode_image_data_uri(prep.normalized_bgr, max_dim=640, quality=92),
+                    "candidate_overlay": encode_image_data_uri(
+                        feat_res.candidate_overlay_bgr, max_dim=640, quality=92
+                    ),
+                },
+            }
+            return self._hero_specimen
 
 
 def create_app(
@@ -261,11 +279,11 @@ def create_app(
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/", include_in_schema=False)
-    async def serve_index() -> FileResponse:
+    def serve_index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
     @app.get("/api/status")
-    async def api_status() -> dict[str, Any]:
+    def api_status() -> dict[str, Any]:
         manifest = state.get_manifest()
         model_ready = config.artifacts.model_path.is_file() and config.artifacts.metadata_path.is_file()
         model_meta = state.get_model().metadata if model_ready else None
@@ -316,11 +334,11 @@ def create_app(
         }
 
     @app.get("/api/hero-specimen")
-    async def api_hero_specimen() -> dict[str, Any]:
+    def api_hero_specimen() -> dict[str, Any]:
         return state.get_hero_specimen()
 
     @app.get("/api/samples")
-    async def api_samples(
+    def api_samples(
         split: str | None = Query(default=None),
         label: int | None = Query(default=None),
         quality: str | None = Query(default=None, description="passed | failed"),
@@ -355,7 +373,7 @@ def create_app(
         }
 
     @app.get("/api/samples/{image_id}/thumbnail")
-    async def api_sample_thumbnail(image_id: str) -> Response:
+    def api_sample_thumbnail(image_id: str) -> Response:
         rec = state.get_record(image_id)
         img = load_image(rec.image_path, config.dataset.supported_extensions)
         thumb = cv2.resize(img, (160, 160), interpolation=cv2.INTER_AREA)
@@ -369,7 +387,7 @@ def create_app(
         )
 
     @app.get("/api/analyze/{image_id}")
-    async def api_analyze(image_id: str) -> dict[str, Any]:
+    def api_analyze(image_id: str) -> dict[str, Any]:
         rec = state.get_record(image_id)
         loaded_model = state.get_model()
         return analyze_image_path(
@@ -381,11 +399,11 @@ def create_app(
         )
 
     @app.get("/api/evaluation")
-    async def api_evaluation() -> dict[str, Any]:
+    def api_evaluation() -> dict[str, Any]:
         return load_evaluation_report(config)
 
     @app.post("/api/evaluation/simulate")
-    async def api_evaluation_simulate(payload: SimulateThresholdRequest) -> dict[str, Any]:
+    def api_evaluation_simulate(payload: SimulateThresholdRequest) -> dict[str, Any]:
         if payload.uncertainty_low > payload.uncertainty_high:
             raise HTTPException(
                 status_code=422,
@@ -400,7 +418,7 @@ def create_app(
         )
 
     @app.get("/api/export/evaluation.json")
-    async def api_export_evaluation_json() -> Response:
+    def api_export_evaluation_json() -> Response:
         report = load_evaluation_report(config)
         body = json.dumps(report, indent=2)
         return Response(
@@ -412,7 +430,7 @@ def create_app(
         )
 
     @app.get("/api/export/evaluation.csv")
-    async def api_export_evaluation_csv(
+    def api_export_evaluation_csv(
         threshold: float | None = Query(default=None, ge=0.0, le=1.0),
         uncertainty_low: float | None = Query(default=None, ge=0.0, le=1.0),
         uncertainty_high: float | None = Query(default=None, ge=0.0, le=1.0),
@@ -430,9 +448,13 @@ def create_app(
 
         sim = simulate_operating_point(report, thr, u_lo, u_hi)
         buf = io.StringIO()
-        buf.write(f"# OpenSight Research Audit Export (NOT A CLINICAL OR DIAGNOSTIC REPORT)\n")
-        buf.write(f"# Dataset: {report['dataset']['display_name']} (synthetic={report['dataset']['is_synthetic']})\n")
-        buf.write(f"# Operating Policy: threshold={thr:.2f}, uncertainty_band=[{u_lo:.2f}, {u_hi:.2f}]\n")
+        buf.write("# OpenSight Research Audit Export (NOT A CLINICAL OR DIAGNOSTIC REPORT)\n")
+        buf.write(
+            f"# Dataset: {report['dataset']['display_name']} (synthetic={report['dataset']['is_synthetic']})\n"
+        )
+        buf.write(
+            f"# Operating Policy: threshold={thr:.2f}, uncertainty_band=[{u_lo:.2f}, {u_hi:.2f}]\n"
+        )
         buf.write(f"# Notice: {report['clinical_limitation_notice']}\n")
 
         fieldnames = [
@@ -461,7 +483,7 @@ def create_app(
         )
 
     @app.get("/api/export/sample/{image_id}.json")
-    async def api_export_sample_json(image_id: str) -> Response:
+    def api_export_sample_json(image_id: str) -> Response:
         rec = state.get_record(image_id)
         loaded_model = state.get_model()
         analysis = analyze_image_path(
@@ -471,11 +493,12 @@ def create_app(
             record=rec,
             include_stage_images=False,
         )
+        safe_id = _safe_filename_part(image_id)
         return Response(
             content=json.dumps(analysis, indent=2),
             media_type="application/json",
             headers={
-                "Content-Disposition": f'attachment; filename="opensight_sample_{image_id}.json"'
+                "Content-Disposition": f'attachment; filename="opensight_sample_{safe_id}.json"'
             },
         )
 

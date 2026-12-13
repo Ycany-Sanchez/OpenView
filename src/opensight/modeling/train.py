@@ -9,7 +9,11 @@ from typing import Any
 import joblib
 import numpy as np
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    HistGradientBoostingClassifier,
+    RandomForestClassifier,
+)
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
@@ -34,16 +38,17 @@ from opensight.vision import (
 )
 
 
-def _build_base_pipeline(config: AppConfig) -> Pipeline:
+def _build_base_pipeline(config: AppConfig, algorithm_override: str | None = None) -> Pipeline:
     m = config.modeling
-    if m.algorithm == "logistic_regression":
+    algo = (algorithm_override or m.algorithm).lower()
+    if algo == "logistic_regression":
         clf = LogisticRegression(
             class_weight="balanced",
             max_iter=1000,
             C=0.6,
             random_state=m.random_seed,
         )
-    elif m.algorithm == "extra_trees":
+    elif algo == "extra_trees":
         clf = ExtraTreesClassifier(
             n_estimators=m.n_estimators,
             max_depth=m.max_depth,
@@ -51,6 +56,14 @@ def _build_base_pipeline(config: AppConfig) -> Pipeline:
             class_weight="balanced",
             random_state=m.random_seed,
             n_jobs=-1,
+        )
+    elif algo == "hist_gradient_boosting":
+        clf = HistGradientBoostingClassifier(
+            max_depth=m.max_depth,
+            min_samples_leaf=max(2, m.min_samples_leaf),
+            max_iter=min(m.n_estimators, 200),
+            class_weight="balanced",
+            random_state=m.random_seed,
         )
     else:
         clf = RandomForestClassifier(
@@ -254,3 +267,52 @@ def train_model(config: AppConfig, manifest: DatasetManifest | None = None) -> d
     config.artifacts.metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     return metadata
+
+
+def compare_algorithms(
+    config: AppConfig,
+    algorithms: tuple[str, ...] = (
+        "logistic_regression",
+        "random_forest",
+        "extra_trees",
+        "hist_gradient_boosting",
+    ),
+) -> list[dict[str, Any]]:
+    """Benchmark multiple CPU scikit-learn classifiers on the exact same patient-grouped split."""
+    from opensight.evaluation.metrics import compute_binary_metrics
+
+    manifest = assign_splits(load_dataset(config), config)
+    X_train, y_train, _, _ = _extract_split_features(manifest.for_split("train"), config)
+    X_test, y_test, _, rejected_test = _extract_split_features(manifest.for_split("test"), config)
+
+    if len(y_train) < 6 or len(np.unique(y_train)) < 2 or len(y_test) == 0:
+        raise MissingDataError("Insufficient quality-passing samples to compare algorithms.")
+
+    results: list[dict[str, Any]] = []
+    u_low = config.modeling.uncertainty_low
+    u_high = config.modeling.uncertainty_high
+    thr = config.modeling.decision_threshold
+    total_test = len(y_test) + len(rejected_test)
+
+    for algo in algorithms:
+        pipe = _build_base_pipeline(config, algorithm_override=algo)
+        pipe.fit(X_train, y_train)
+        probs = pipe.predict_proba(X_test)[:, 1]
+        assessed_mask = (probs < u_low) | (probs > u_high)
+        m_assessed = compute_binary_metrics(y_test[assessed_mask], probs[assessed_mask], threshold=thr)
+        m_all = compute_binary_metrics(y_test, probs, threshold=thr)
+        results.append(
+            {
+                "algorithm": algo,
+                "assessed_count": int(np.sum(assessed_mask)),
+                "uncertain_count": int(np.sum(~assessed_mask)),
+                "quality_rejected_count": len(rejected_test),
+                "coverage_rate": round(float(np.sum(assessed_mask)) / max(total_test, 1), 4),
+                "assessed_sensitivity": m_assessed["sensitivity"],
+                "assessed_specificity": m_assessed["specificity"],
+                "assessed_roc_auc": m_assessed["roc_auc"],
+                "all_qp_roc_auc": m_all["roc_auc"],
+            }
+        )
+
+    return results

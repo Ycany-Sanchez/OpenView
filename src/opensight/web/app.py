@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 from pathlib import Path
 from typing import Any
 
 import cv2
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from opensight.config import AppConfig, load_config
 from opensight.data import (
@@ -17,7 +21,7 @@ from opensight.data import (
     generate_synthetic_dataset,
     load_splits_manifest,
 )
-from opensight.evaluation import evaluate_model, load_evaluation_report
+from opensight.evaluation import evaluate_model, load_evaluation_report, simulate_operating_point
 from opensight.exceptions import (
     ConfigurationError,
     MissingDataError,
@@ -36,6 +40,12 @@ from opensight.vision import (
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+class SimulateThresholdRequest(BaseModel):
+    decision_threshold: float = Field(..., ge=0.0, le=1.0)
+    uncertainty_low: float = Field(..., ge=0.0, le=1.0)
+    uncertainty_high: float = Field(..., ge=0.0, le=1.0)
 
 
 class WorkbenchState:
@@ -373,5 +383,100 @@ def create_app(
     @app.get("/api/evaluation")
     async def api_evaluation() -> dict[str, Any]:
         return load_evaluation_report(config)
+
+    @app.post("/api/evaluation/simulate")
+    async def api_evaluation_simulate(payload: SimulateThresholdRequest) -> dict[str, Any]:
+        if payload.uncertainty_low > payload.uncertainty_high:
+            raise HTTPException(
+                status_code=422,
+                detail="uncertainty_low must be less than or equal to uncertainty_high.",
+            )
+        report = load_evaluation_report(config)
+        return simulate_operating_point(
+            report,
+            decision_threshold=payload.decision_threshold,
+            uncertainty_low=payload.uncertainty_low,
+            uncertainty_high=payload.uncertainty_high,
+        )
+
+    @app.get("/api/export/evaluation.json")
+    async def api_export_evaluation_json() -> Response:
+        report = load_evaluation_report(config)
+        body = json.dumps(report, indent=2)
+        return Response(
+            content=body,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": 'attachment; filename="opensight_evaluation_audit.json"'
+            },
+        )
+
+    @app.get("/api/export/evaluation.csv")
+    async def api_export_evaluation_csv(
+        threshold: float | None = Query(default=None, ge=0.0, le=1.0),
+        uncertainty_low: float | None = Query(default=None, ge=0.0, le=1.0),
+        uncertainty_high: float | None = Query(default=None, ge=0.0, le=1.0),
+    ) -> Response:
+        report = load_evaluation_report(config)
+        pol = report["decision_policy"]
+        thr = pol["decision_threshold"] if threshold is None else threshold
+        u_lo = pol["uncertainty_low"] if uncertainty_low is None else uncertainty_low
+        u_hi = pol["uncertainty_high"] if uncertainty_high is None else uncertainty_high
+        if u_lo > u_hi:
+            raise HTTPException(
+                status_code=422,
+                detail="uncertainty_low must be less than or equal to uncertainty_high.",
+            )
+
+        sim = simulate_operating_point(report, thr, u_lo, u_hi)
+        buf = io.StringIO()
+        buf.write(f"# OpenSight Research Audit Export (NOT A CLINICAL OR DIAGNOSTIC REPORT)\n")
+        buf.write(f"# Dataset: {report['dataset']['display_name']} (synthetic={report['dataset']['is_synthetic']})\n")
+        buf.write(f"# Operating Policy: threshold={thr:.2f}, uncertainty_band=[{u_lo:.2f}, {u_hi:.2f}]\n")
+        buf.write(f"# Notice: {report['clinical_limitation_notice']}\n")
+
+        fieldnames = [
+            "image_id",
+            "patient_id",
+            "raw_grade",
+            "true_binary",
+            "quality_passed",
+            "quality_score",
+            "research_score",
+            "status",
+            "deferral_reason",
+            "predicted_binary",
+        ]
+        writer = csv.DictWriter(buf, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in sim["samples"]:
+            writer.writerow({k: row.get(k, "") for k in fieldnames})
+
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="opensight_evaluation_audit.csv"'
+            },
+        )
+
+    @app.get("/api/export/sample/{image_id}.json")
+    async def api_export_sample_json(image_id: str) -> Response:
+        rec = state.get_record(image_id)
+        loaded_model = state.get_model()
+        analysis = analyze_image_path(
+            rec.image_path,
+            config=config,
+            loaded_model=loaded_model,
+            record=rec,
+            include_stage_images=False,
+        )
+        return Response(
+            content=json.dumps(analysis, indent=2),
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f'attachment; filename="opensight_sample_{image_id}.json"'
+            },
+        )
 
     return app

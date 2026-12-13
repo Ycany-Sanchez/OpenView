@@ -220,3 +220,118 @@ def load_evaluation_report(config: AppConfig) -> dict[str, Any]:
             f"Evaluation report not found at '{path}'. Run `opensight evaluate` first."
         )
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def simulate_operating_point(
+    report: dict[str, Any],
+    decision_threshold: float,
+    uncertainty_low: float,
+    uncertainty_high: float,
+) -> dict[str, Any]:
+    """Recompute confusion matrix, sensitivity, specificity, and deferrals for an exploratory threshold."""
+    if not (0.0 <= decision_threshold <= 1.0):
+        raise ValueError("decision_threshold must be between 0.0 and 1.0.")
+    if not (0.0 <= uncertainty_low <= uncertainty_high <= 1.0):
+        raise ValueError("uncertainty_low and uncertainty_high must satisfy 0 <= low <= high <= 1.")
+
+    rows = report.get("samples", [])
+    total = len(rows)
+    quality_rejected = 0
+    uncertain_deferred = 0
+
+    all_qp_true: list[int] = []
+    all_qp_scores: list[float] = []
+    assessed_true: list[int] = []
+    assessed_scores: list[float] = []
+    updated_samples: list[dict[str, Any]] = []
+
+    for row in rows:
+        score = row.get("research_score")
+        q_passed = bool(row.get("quality_passed"))
+        true_bin = int(row["true_binary"])
+
+        if not q_passed or score is None:
+            quality_rejected += 1
+            updated_samples.append(
+                {
+                    **row,
+                    "status": "unable_to_assess",
+                    "deferral_reason": "quality_gate_failed",
+                    "predicted_binary": None,
+                }
+            )
+            continue
+
+        fscore = float(score)
+        all_qp_true.append(true_bin)
+        all_qp_scores.append(fscore)
+
+        in_uncertainty = uncertainty_low < uncertainty_high and (
+            uncertainty_low <= fscore <= uncertainty_high
+        )
+        if in_uncertainty:
+            uncertain_deferred += 1
+            updated_samples.append(
+                {
+                    **row,
+                    "status": "unable_to_assess",
+                    "deferral_reason": "model_uncertainty_band",
+                    "predicted_binary": None,
+                }
+            )
+        else:
+            assessed_true.append(true_bin)
+            assessed_scores.append(fscore)
+            pred = 1 if fscore >= decision_threshold else 0
+            updated_samples.append(
+                {
+                    **row,
+                    "status": "assessed",
+                    "deferral_reason": None,
+                    "predicted_binary": pred,
+                }
+            )
+
+    quality_passed = total - quality_rejected
+    assessed_count = len(assessed_true)
+
+    assessed_metrics = compute_binary_metrics(
+        assessed_true, assessed_scores, threshold=decision_threshold
+    )
+    all_qp_metrics = compute_binary_metrics(
+        all_qp_true, all_qp_scores, threshold=decision_threshold
+    )
+
+    def _op_point(metrics_block: dict[str, Any]) -> dict[str, float | None]:
+        sens = metrics_block.get("sensitivity")
+        spec = metrics_block.get("specificity")
+        return {
+            "tpr": sens,
+            "fpr": round(1.0 - float(spec), 4) if spec is not None else None,
+            "threshold": round(float(decision_threshold), 4),
+        }
+
+    return {
+        "decision_policy": {
+            "decision_threshold": round(float(decision_threshold), 4),
+            "uncertainty_low": round(float(uncertainty_low), 4),
+            "uncertainty_high": round(float(uncertainty_high), 4),
+        },
+        "deferral_summary": {
+            "total_samples": total,
+            "quality_passed": quality_passed,
+            "quality_rejected": quality_rejected,
+            "uncertain_deferred": uncertain_deferred,
+            "assessed_count": assessed_count,
+            "quality_pass_rate": round(quality_passed / max(total, 1), 4),
+            "coverage_rate": round(assessed_count / max(total, 1), 4),
+        },
+        "assessed_metrics": assessed_metrics,
+        "all_quality_passing_metrics": all_qp_metrics,
+        "operating_point": {
+            "assessed": _op_point(assessed_metrics),
+            "all_quality_passing": _op_point(all_qp_metrics),
+        },
+        "samples": updated_samples,
+        "clinical_limitation_notice": CLINICAL_LIMITATION_NOTICE,
+    }

@@ -221,10 +221,11 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         )
 
     algorithm = str(mod["algorithm"]).lower()
-    if algorithm not in {"random_forest", "logistic_regression", "extra_trees"}:
+    valid_algorithms = {"random_forest", "logistic_regression", "extra_trees", "hist_gradient_boosting"}
+    if algorithm not in valid_algorithms:
         raise ConfigurationError(
             f"Unsupported modeling.algorithm '{algorithm}'. "
-            "Choose one of: random_forest, logistic_regression, extra_trees."
+            "Choose one of: random_forest, logistic_regression, extra_trees, hist_gradient_boosting."
         )
 
     pos_grades = tuple(int(g) for g in ds["positive_grades"])

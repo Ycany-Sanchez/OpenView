@@ -12,7 +12,7 @@ from opensight.config import AppConfig, load_config
 from opensight.data import generate_synthetic_dataset
 from opensight.evaluation import evaluate_model
 from opensight.exceptions import OpenSightError
-from opensight.modeling import train_model
+from opensight.modeling import compare_algorithms, train_model
 
 
 def _ensure_demo_if_configured(config: AppConfig, overwrite: bool = False) -> None:
@@ -83,6 +83,24 @@ def cmd_evaluate(config: AppConfig, split_name: str = "test") -> int:
     return 0
 
 
+def cmd_compare_models(config: AppConfig) -> int:
+    rows = compare_algorithms(config)
+    print(f"[compare] Benchmarking CPU classifiers on '{config.dataset.display_name}' (patient-grouped split):")
+    print(
+        f"{'Algorithm':<24} {'Assessed':>8} {'Coverage':>9} {'Sens':>8} {'Spec':>8} {'AUC(Assessed)':>14} {'AUC(AllQP)':>11}"
+    )
+    print("-" * 88)
+    for r in rows:
+        fmt = lambda v: "N/A" if v is None else f"{v:.3f}"
+        print(
+            f"{r['algorithm']:<24} {r['assessed_count']:>8d} {r['coverage_rate'] * 100:>8.1f}% "
+            f"{fmt(r['assessed_sensitivity']):>8} {fmt(r['assessed_specificity']):>8} "
+            f"{fmt(r['assessed_roc_auc']):>14} {fmt(r['all_qp_roc_auc']):>11}"
+        )
+    print(f"[notice] {config.project.research_notice}")
+    return 0
+
+
 def cmd_pipeline(config: AppConfig, overwrite: bool = False) -> int:
     _ensure_demo_if_configured(config, overwrite=overwrite)
     cmd_train(config)
@@ -128,6 +146,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval = sub.add_parser("evaluate", help="Evaluate trained model on a dataset split.")
     p_eval.add_argument("--split", default="test", choices=["train", "val", "test"])
 
+    sub.add_parser(
+        "compare-models",
+        help="Benchmark all configured CPU scikit-learn algorithms on the same patient-grouped split.",
+    )
+
     p_pipe = sub.add_parser("pipeline", help="Generate demo (if synthetic), train, and evaluate.")
     p_pipe.add_argument("--overwrite", action="store_true", help="Regenerate synthetic demo if present.")
 
@@ -153,6 +176,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_train(config)
         if args.command == "evaluate":
             return cmd_evaluate(config, split_name=args.split)
+        if args.command == "compare-models":
+            return cmd_compare_models(config)
         if args.command == "pipeline":
             return cmd_pipeline(config, overwrite=args.overwrite)
         if args.command == "serve":

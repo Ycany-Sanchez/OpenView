@@ -45,7 +45,6 @@ def _build_base_pipeline(config: AppConfig, algorithm_override: str | None = Non
         clf = LogisticRegression(
             class_weight="balanced",
             max_iter=1000,
-            C=0.6,
             random_state=m.random_seed,
         )
     elif algo == "extra_trees":

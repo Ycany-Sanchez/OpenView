@@ -284,6 +284,17 @@ body {
   color: var(--accent-cobalt);
 }
 
+.chip-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.chip-link[aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 /* ==========================================================================
    VIEW 1: 3-PLANE SCULPTURAL DEPTH & FOREGROUND-OVER-TYPE HERO (100dvh)
    ========================================================================== */
@@ -1496,6 +1507,64 @@ body {
   box-shadow: 0 1px 3px rgba(14, 16, 18, 0.08);
 }
 
+.eval-head-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.export-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.explorer-plate {
+  margin-bottom: 20px;
+}
+
+.explorer-plate .plate-head {
+  align-items: flex-start;
+}
+
+.explorer-plate .plate-head > div {
+  flex: 1 1 460px;
+}
+
+.explorer-sliders {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 32px;
+}
+
+.slider-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+}
+
+.slider-head strong {
+  color: var(--ink-primary);
+  font-size: 0.92rem;
+}
+
+.slider-control input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent-cobalt);
+  cursor: pointer;
+}
+
 .kpi-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1829,7 +1898,8 @@ body {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .kpi-row {
+  .kpi-row,
+  .explorer-sliders {
     grid-template-columns: 1fr;
   }
 

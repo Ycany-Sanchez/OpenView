@@ -39,7 +39,10 @@ const appState = {
   currentAnalysis: null,
   activeStageKey: "original",
   evaluation: null,
+  simulatedEval: null,
   evalSubset: "assessed",
+  simThreshold: 0.5,
+  simHalfWidth: 0.15,
   lenis: null,
   gsapCtx: null,
 };
@@ -580,6 +583,11 @@ function renderAnalysisResult(data) {
   ].filter(Boolean);
 
   document.getElementById("sample-meta-line").textContent = metaParts.join("  |  ");
+  const exportSampleLink = document.getElementById("export-sample-json");
+  if (exportSampleLink && s.image_id) {
+    exportSampleLink.href = `/api/export/sample/${encodeURIComponent(s.image_id)}.json`;
+    exportSampleLink.removeAttribute("aria-disabled");
+  }
   document.getElementById("outcome-heading").textContent = data.outcome_label;
   document.getElementById("outcome-score").textContent =
     data.research_score === null ? "N/A" : data.research_score.toFixed(2);
@@ -782,12 +790,75 @@ async function loadEvaluationView() {
   try {
     const report = await fetchJson("/api/evaluation");
     appState.evaluation = report;
+    appState.simulatedEval = null;
+
+    const pol = report.decision_policy;
+    appState.simThreshold = Number(pol.decision_threshold);
+    appState.simHalfWidth = Number(((pol.uncertainty_high - pol.uncertainty_low) / 2).toFixed(2));
+    syncPolicySliders();
     renderEvaluationReport();
   } catch (err) {
     if (errBox) {
       errBox.textContent = err.message;
       errBox.hidden = false;
     }
+  }
+}
+
+function getActivePolicyBounds() {
+  const thr = appState.simThreshold;
+  const hw = appState.simHalfWidth;
+  const low = Math.max(0, Number((thr - hw).toFixed(2)));
+  const high = Math.min(1, Number((thr + hw).toFixed(2)));
+  return { threshold: Number(thr.toFixed(2)), low, high, halfWidth: Number(hw.toFixed(2)) };
+}
+
+function syncPolicySliders() {
+  const { threshold, low, high, halfWidth } = getActivePolicyBounds();
+  const thrSlider = document.getElementById("slider-threshold");
+  const uncSlider = document.getElementById("slider-uncertainty");
+  const thrVal = document.getElementById("slider-threshold-val");
+  const uncVal = document.getElementById("slider-uncertainty-val");
+  if (thrSlider) thrSlider.value = String(threshold);
+  if (uncSlider) uncSlider.value = String(halfWidth);
+  if (thrVal) thrVal.textContent = threshold.toFixed(2);
+  if (uncVal) {
+    uncVal.textContent =
+      halfWidth <= 0.001
+        ? "Disabled (0.00)"
+        : `${low.toFixed(2)} to ${high.toFixed(2)} (+/-${halfWidth.toFixed(2)})`;
+  }
+
+  const csvLink = document.getElementById("export-eval-csv");
+  if (csvLink) {
+    const qs = new URLSearchParams({
+      threshold: threshold.toFixed(2),
+      uncertainty_low: low.toFixed(2),
+      uncertainty_high: high.toFixed(2),
+    });
+    csvLink.href = `/api/export/evaluation.csv?${qs.toString()}`;
+  }
+}
+
+async function runThresholdSimulation() {
+  if (!appState.evaluation) return;
+  syncPolicySliders();
+  const { threshold, low, high } = getActivePolicyBounds();
+  try {
+    const resp = await fetch("/api/evaluation/simulate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        decision_threshold: threshold,
+        uncertainty_low: low,
+        uncertainty_high: high,
+      }),
+    });
+    if (!resp.ok) return;
+    appState.simulatedEval = await resp.json();
+    renderEvaluationReport();
+  } catch (_err) {
+    // Keep last rendered state intact on transient error
   }
 }
 
@@ -798,6 +869,7 @@ function fmtPct(val) {
 function renderEvaluationReport() {
   const report = appState.evaluation;
   if (!report) return;
+  const active = appState.simulatedEval || report;
 
   document.getElementById("eval-clinical-notice").textContent = report.clinical_limitation_notice;
   const ds = report.dataset;
@@ -806,9 +878,9 @@ function renderEvaluationReport() {
 
   const metrics =
     appState.evalSubset === "assessed"
-      ? report.assessed_metrics
-      : report.all_quality_passing_metrics;
-  const def = report.deferral_summary;
+      ? active.assessed_metrics
+      : active.all_quality_passing_metrics;
+  const def = active.deferral_summary;
 
   document.getElementById("metric-sensitivity").textContent = fmtPct(metrics.sensitivity);
   document.getElementById("metric-specificity").textContent = fmtPct(metrics.specificity);
@@ -834,13 +906,21 @@ function renderEvaluationReport() {
     <span>Accuracy: <strong>${fmtPct(metrics.accuracy)}</strong></span>
   `;
 
-  renderRocSvg(metrics.roc_curve, metrics.roc_auc);
-  renderDeferralAndSplits(report);
+  const opPoint = active.operating_point
+    ? active.operating_point[appState.evalSubset]
+    : {
+        tpr: metrics.sensitivity,
+        fpr: metrics.specificity !== null ? Number((1 - metrics.specificity).toFixed(4)) : null,
+        threshold: appState.simThreshold,
+      };
+
+  renderRocSvg(metrics.roc_curve, metrics.roc_auc, opPoint);
+  renderDeferralAndSplits({ ...report, deferral_summary: def });
   renderImportanceBars(report.top_features || []);
-  renderEvalSamplesTable(report.samples || []);
+  renderEvalSamplesTable(active.samples || report.samples || []);
 }
 
-function renderRocSvg(points, auc) {
+function renderRocSvg(points, auc, operatingPoint = null) {
   const wrap = document.getElementById("roc-svg-wrap");
   const readout = document.getElementById("roc-hover-readout");
   if (!wrap) return;
@@ -880,9 +960,30 @@ function renderRocSvg(points, auc) {
   const dots = points
     .map(
       (pt, idx) =>
-        `<circle class="roc-pt" data-idx="${idx}" cx="${toX(pt.fpr).toFixed(2)}" cy="${toY(pt.tpr).toFixed(2)}" r="4.5" fill="#0b4fe4" stroke="#ffffff" stroke-width="1.6" style="cursor:pointer;" />`
+        `<circle class="roc-pt" data-idx="${idx}" cx="${toX(pt.fpr).toFixed(2)}" cy="${toY(pt.tpr).toFixed(2)}" r="4" fill="#0b4fe4" stroke="#ffffff" stroke-width="1.5" style="cursor:pointer;" />`
     )
     .join("");
+
+  let opMarkup = "";
+  if (
+    operatingPoint &&
+    operatingPoint.fpr !== null &&
+    operatingPoint.fpr !== undefined &&
+    operatingPoint.tpr !== null &&
+    operatingPoint.tpr !== undefined
+  ) {
+    const ox = toX(operatingPoint.fpr).toFixed(2);
+    const oy = toY(operatingPoint.tpr).toFixed(2);
+    opMarkup = `
+      <line x1="${ox}" y1="${pad.top}" x2="${ox}" y2="${pad.top + plotH}" stroke="rgba(156, 51, 24, 0.35)" stroke-dasharray="3 3" />
+      <line x1="${pad.left}" y1="${oy}" x2="${pad.left + plotW}" y2="${oy}" stroke="rgba(156, 51, 24, 0.35)" stroke-dasharray="3 3" />
+      <circle cx="${ox}" cy="${oy}" r="7.5" fill="none" stroke="#9c3318" stroke-width="2.2" />
+      <circle cx="${ox}" cy="${oy}" r="3.5" fill="#9c3318" />
+    `;
+    if (readout) {
+      readout.textContent = `Operating point @ ${operatingPoint.threshold.toFixed(2)}: TPR ${(operatingPoint.tpr * 100).toFixed(0)}%, FPR ${(operatingPoint.fpr * 100).toFixed(0)}%`;
+    }
+  }
 
   wrap.innerHTML = `
     <svg class="roc-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="ROC Curve with AUC ${auc ?? "N/A"}">
@@ -897,6 +998,7 @@ function renderRocSvg(points, auc) {
       <path d="${areaPath}" fill="url(#rocAreaDay)" />
       <path d="${linePath}" fill="none" stroke="#0b4fe4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
       ${dots}
+      ${opMarkup}
       <text x="${pad.left + plotW / 2}" y="${H - 2}" text-anchor="middle" fill="#484f58" font-size="12">False Positive Rate (1 - Specificity)</text>
       <text x="14" y="${pad.top + plotH / 2}" text-anchor="middle" fill="#484f58" font-size="12" transform="rotate(-90 14 ${pad.top + plotH / 2})">True Positive Rate (Sensitivity)</text>
     </svg>
@@ -1060,6 +1162,33 @@ function bindEvents() {
       });
       renderEvaluationReport();
     });
+  });
+
+  let simTimer = null;
+  const scheduleSimulation = () => {
+    syncPolicySliders();
+    clearTimeout(simTimer);
+    simTimer = setTimeout(runThresholdSimulation, 75);
+  };
+
+  document.getElementById("slider-threshold")?.addEventListener("input", (ev) => {
+    appState.simThreshold = Number(ev.target.value);
+    scheduleSimulation();
+  });
+
+  document.getElementById("slider-uncertainty")?.addEventListener("input", (ev) => {
+    appState.simHalfWidth = Number(ev.target.value);
+    scheduleSimulation();
+  });
+
+  document.getElementById("reset-policy-btn")?.addEventListener("click", () => {
+    if (!appState.evaluation) return;
+    const pol = appState.evaluation.decision_policy;
+    appState.simThreshold = Number(pol.decision_threshold);
+    appState.simHalfWidth = Number(((pol.uncertainty_high - pol.uncertainty_low) / 2).toFixed(2));
+    appState.simulatedEval = null;
+    syncPolicySliders();
+    renderEvaluationReport();
   });
 }
 

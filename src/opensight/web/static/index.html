@@ -339,6 +339,7 @@
               <button type="button" class="chip-btn" id="pick-clean-btn">Quality Passed</button>
               <button type="button" class="chip-btn" id="pick-failed-btn">Quality Flagged</button>
               <button type="button" class="chip-btn" id="pick-uncertain-btn">Uncertain Band</button>
+              <a class="chip-btn chip-link" id="export-sample-json" href="#" download>Export Sample JSON</a>
             </div>
           </div>
 
@@ -486,17 +487,72 @@
               <p class="workbench-sub" id="eval-dataset-subtitle">Loading evaluation report...</p>
             </div>
 
-            <div class="segmented-tabs" role="radiogroup" aria-label="Evaluation subset">
-              <button type="button" class="seg-btn is-active" data-eval-subset="assessed" aria-checked="true" role="radio">
-                Assessed Subset (Post-Deferral)
-              </button>
-              <button type="button" class="seg-btn" data-eval-subset="all_quality_passing" aria-checked="false" role="radio">
-                All Quality-Passing Images
-              </button>
+            <div class="eval-head-controls">
+              <div class="segmented-tabs" role="radiogroup" aria-label="Evaluation subset">
+                <button type="button" class="seg-btn is-active" data-eval-subset="assessed" aria-checked="true" role="radio">
+                  Assessed Subset (Post-Deferral)
+                </button>
+                <button type="button" class="seg-btn" data-eval-subset="all_quality_passing" aria-checked="false" role="radio">
+                  All Quality-Passing Images
+                </button>
+              </div>
+              <div class="export-actions">
+                <a class="chip-btn chip-link" id="export-eval-csv" href="/api/export/evaluation.csv" download>
+                  Export Audit CSV
+                </a>
+                <a class="chip-btn chip-link" id="export-eval-json" href="/api/export/evaluation.json" download>
+                  Export Audit JSON
+                </a>
+              </div>
             </div>
           </div>
 
           <div id="eval-error" class="alert-banner is-error" hidden role="alert"></div>
+
+          <!-- Interactive Operating-Threshold & Uncertainty Band Explorer -->
+          <div class="plate explorer-plate" aria-label="Exploratory operating threshold and uncertainty band simulator">
+            <div class="plate-head">
+              <div>
+                <h3 class="plate-title">Operating-Point &amp; Uncertainty Explorer</h3>
+                <p class="plate-caption">
+                  Explore how threshold and uncertainty-band settings trade off sensitivity, specificity, and deferral coverage on this split. Offline research exploration only.
+                </p>
+              </div>
+              <button type="button" class="chip-btn" id="reset-policy-btn">Reset to Config Defaults</button>
+            </div>
+
+            <div class="explorer-sliders">
+              <label class="slider-control">
+                <div class="slider-head">
+                  <span>Decision Threshold</span>
+                  <strong class="tabular-num" id="slider-threshold-val">0.50</strong>
+                </div>
+                <input
+                  type="range"
+                  id="slider-threshold"
+                  min="0.10"
+                  max="0.90"
+                  step="0.01"
+                  value="0.50"
+                />
+              </label>
+
+              <label class="slider-control">
+                <div class="slider-head">
+                  <span>Uncertainty Band Half-Width</span>
+                  <strong class="tabular-num" id="slider-uncertainty-val">0.35 to 0.65 (&plusmn;0.15)</strong>
+                </div>
+                <input
+                  type="range"
+                  id="slider-uncertainty"
+                  min="0.00"
+                  max="0.30"
+                  step="0.01"
+                  value="0.15"
+                />
+              </label>
+            </div>
+          </div>
 
           <!-- Core KPI Strip -->
           <div class="kpi-row">

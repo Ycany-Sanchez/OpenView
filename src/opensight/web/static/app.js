@@ -1,22 +1,39 @@
 /* ==========================================================================
-   OpenSight Frontend Controller
-   Spatial Liquid Glass Choreography (Lenis + GSAP ScrollTrigger + Flip)
-   + Live Refractive Ophthalmoscope Lens + Sample Inspector + Evaluation View
+   OpenSight Frontend Controller — Sculptural Depth & Daylight Workbench
+   Lenis + GSAP ScrollTrigger 3-Plane Parallax + Expanding Portal + Split Shutter
    ========================================================================== */
 
 let LenisLib = null;
 let gsap = null;
 let ScrollTrigger = null;
-let Flip = null;
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+
+const LAYER_INFO = {
+  green_clahe: {
+    title: "Green Channel + CLAHE",
+    short: "Green CLAHE",
+    desc: "Extracts the hemoglobin-sensitive green channel and applies contrast-limited adaptive histogram equalization inside the retinal mask so vessels and dark micro-spots stand out cleanly.",
+  },
+  normalized: {
+    title: "Illumination Normalized",
+    short: "Illumination Norm",
+    desc: "Subtracts a resolution-scaled Gaussian lighting estimate and equalizes LAB lightness so uneven flash falloff across different fundus cameras is flattened.",
+  },
+  candidate_overlay: {
+    title: "Candidate Regions (CV)",
+    short: "Candidate Regions",
+    desc: "Highlights unvalidated computer-vision dark-spot (cyan) and bright-patch (gold) candidate blobs inside the rim-eroded retinal interior. Candidate blobs are never confirmed clinical lesions.",
+  },
+};
 
 const appState = {
   activeView: "overview",
   status: null,
   heroSpecimen: null,
-  activeHeroLayer: "green_clahe",
+  activePortalLayer: "green_clahe",
+  shutterPct: 52,
   samples: [],
   selectedImageId: null,
   currentAnalysis: null,
@@ -30,19 +47,16 @@ const appState = {
 async function loadMotionLibraries() {
   if (reducedMotion) return;
   try {
-    const [lenisMod, gsapMod, stMod, flipMod] = await Promise.all([
+    const [lenisMod, gsapMod, stMod] = await Promise.all([
       import("https://cdn.jsdelivr.net/npm/lenis@1/+esm"),
       import("https://cdn.jsdelivr.net/npm/gsap@3/+esm"),
       import("https://cdn.jsdelivr.net/npm/gsap@3/ScrollTrigger/+esm"),
-      import("https://cdn.jsdelivr.net/npm/gsap@3/Flip/+esm"),
     ]);
     LenisLib = lenisMod.default;
     gsap = gsapMod.default;
     ScrollTrigger = stMod.ScrollTrigger;
-    Flip = flipMod.Flip;
-    gsap.registerPlugin(ScrollTrigger, Flip);
+    gsap.registerPlugin(ScrollTrigger);
   } catch (_err) {
-    // Graceful offline fallback: all UI and interactions stay fully functional
     LenisLib = null;
     gsap = null;
   }
@@ -52,44 +66,13 @@ async function fetchJson(url) {
   const resp = await fetch(url);
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    const msg = data.error || `Request failed (${resp.status})`;
-    throw new Error(msg);
+    throw new Error(data.error || `Request failed (${resp.status})`);
   }
   return data;
 }
 
 /* ==========================================================================
-   Fluid Liquid-Glass Pill Positioning (GSAP Flip or smooth CSS fallback)
-   ========================================================================== */
-
-function positionIndicator(container, indicator, activeBtn, animate = true) {
-  if (!container || !indicator || !activeBtn) return;
-  const cRect = container.getBoundingClientRect();
-  const bRect = activeBtn.getBoundingClientRect();
-  const x = bRect.left - cRect.left;
-  const y = bRect.top - cRect.top;
-  const w = bRect.width;
-  const h = bRect.height;
-
-  if (gsap && animate && !reducedMotion) {
-    gsap.to(indicator, {
-      x: x - 5,
-      y: y - 5,
-      width: w,
-      height: h,
-      duration: 0.48,
-      ease: "power3.inOut",
-      overwrite: true,
-    });
-  } else {
-    indicator.style.transform = `translate3d(${x - 5}px, ${y - 5}px, 0)`;
-    indicator.style.width = `${w}px`;
-    indicator.style.height = `${h}px`;
-  }
-}
-
-/* ==========================================================================
-   Lenis + GSAP ScrollTrigger Choreography
+   Theme 2 Motion Choreography: 3-Plane Parallax + Expanding Portal + Finale
    ========================================================================== */
 
 function initChoreography() {
@@ -97,11 +80,8 @@ function initChoreography() {
 
   if (LenisLib && !appState.lenis) {
     const lenis = new LenisLib({ lerp: 0.09, smoothWheel: true });
-    if (ScrollTrigger) {
-      lenis.on("scroll", ScrollTrigger.update);
-    }
-    const tick = (time) => lenis.raf(time * 1000);
-    gsap.ticker.add(tick);
+    if (ScrollTrigger) lenis.on("scroll", ScrollTrigger.update);
+    gsap.ticker.add((time) => lenis.raf(time * 1000));
     gsap.ticker.lagSmoothing(0);
     appState.lenis = lenis;
   }
@@ -111,206 +91,232 @@ function initChoreography() {
   }
 
   appState.gsapCtx = gsap.context(() => {
-    // Crisp entrance for hero elements without trapping invisible on JS failure
-    gsap.from("[data-reveal='hero']", {
-      y: 26,
+    const cleanups = [];
+
+    // Crisp entrance for 3-plane hero
+    gsap.from("[data-depth='type']", {
+      yPercent: 16,
       opacity: 0,
-      duration: 0.85,
-      stagger: 0.09,
+      duration: 0.9,
       ease: "power3.out",
-      clearProps: "transform,opacity",
+      clearProps: "opacity",
     });
 
-    gsap.from("[data-reveal='optics']", {
+    gsap.from("[data-depth='fg']", {
+      yPercent: 10,
       scale: 0.94,
       opacity: 0,
-      duration: 0.95,
+      duration: 1.0,
+      delay: 0.08,
+      ease: "power3.out",
+      clearProps: "opacity",
+    });
+
+    gsap.from("[data-hero-reveal]", {
+      y: 22,
+      opacity: 0,
+      duration: 0.8,
+      delay: 0.18,
       ease: "power3.out",
       clearProps: "transform,opacity",
     });
 
+    // Subtle weighted optical pointer tilt on the foreground lens sculpture (desktop only)
+    const sculptureImg = document.getElementById("hero-sculpture-img");
+    const heroEl = document.querySelector("[data-hero]");
+    if (sculptureImg && heroEl && !isCoarsePointer) {
+      const xTo = gsap.quickTo(sculptureImg, "x", { duration: 0.5, ease: "power3.out" });
+      const yTo = gsap.quickTo(sculptureImg, "y", { duration: 0.5, ease: "power3.out" });
+      const rTo = gsap.quickTo(sculptureImg, "rotation", { duration: 0.6, ease: "power3.out" });
+
+      const onMove = (ev) => {
+        const rect = heroEl.getBoundingClientRect();
+        const nx = (ev.clientX - rect.left) / Math.max(rect.width, 1) - 0.5;
+        const ny = (ev.clientY - rect.top) / Math.max(rect.height, 1) - 0.5;
+        xTo(nx * 24);
+        yTo(ny * 16);
+        rTo(-7 + nx * 4.5);
+      };
+      const onLeave = () => {
+        xTo(0);
+        yTo(0);
+        rTo(-7);
+      };
+      heroEl.addEventListener("pointermove", onMove);
+      heroEl.addEventListener("pointerleave", onLeave);
+      cleanups.push(() => {
+        heroEl.removeEventListener("pointermove", onMove);
+        heroEl.removeEventListener("pointerleave", onLeave);
+      });
+    }
+
     if (ScrollTrigger) {
+      // Multi-plane foreground-over-type scroll parallax sandwich
+      gsap.to("[data-depth='fg']", {
+        yPercent: -16,
+        ease: "none",
+        scrollTrigger: {
+          trigger: "[data-hero]",
+          start: "top top",
+          end: "bottom top",
+          scrub: true,
+        },
+      });
+
+      gsap.to("[data-depth='type']", {
+        yPercent: 20,
+        ease: "none",
+        scrollTrigger: {
+          trigger: "[data-hero]",
+          start: "top top",
+          end: "bottom top",
+          scrub: true,
+        },
+      });
+
+      // Theme 2 Scroll-Expanding Architectural Optical Portal
+      const portal = document.getElementById("optical-portal");
+      if (portal && window.innerWidth > 720) {
+        gsap.fromTo(
+          portal,
+          { clipPath: "inset(0% 8% 0% 8% round 26px)" },
+          {
+            clipPath: "inset(0% 0% 0% 0% round 12px)",
+            ease: "none",
+            scrollTrigger: {
+              trigger: "#chapter-portal",
+              start: "top 82%",
+              end: "top 24%",
+              scrub: 0.6,
+            },
+          }
+        );
+      }
+
+      // Section editorial reveals
       document.querySelectorAll("[data-scroll-reveal]").forEach((el) => {
         gsap.from(el, {
-          y: 34,
+          y: 28,
           opacity: 0,
-          duration: 0.85,
+          duration: 0.78,
           ease: "power3.out",
           clearProps: "transform,opacity",
           scrollTrigger: {
             trigger: el,
-            start: "top 84%",
+            start: "top 85%",
             once: true,
           },
         });
       });
 
-      // Gentle parallax drift on floating optical apertures
-      gsap.to(".aperture-elevated", {
-        y: -44,
-        ease: "none",
-        scrollTrigger: {
-          trigger: "#chapter-quality",
-          start: "top bottom",
-          end: "bottom top",
-          scrub: 0.9,
-        },
-      });
+      // Signature Theme 2 rising monumental wordmark in pitch-carbon footer
+      const footerWord = document.getElementById("footer-monumental");
+      if (footerWord) {
+        gsap.from(footerWord, {
+          yPercent: 58,
+          duration: 0.9,
+          ease: "power4.out",
+          clearProps: "transform",
+          scrollTrigger: {
+            trigger: ".carbon-footer",
+            start: "top 88%",
+            once: true,
+          },
+        });
+      }
     }
+
+    return () => cleanups.forEach((fn) => fn());
   });
 }
 
 /* ==========================================================================
-   Signature Interactive Toy: Refractive Ophthalmoscope Lens
+   Interactive OpenCV Optical Split Shutter (Portal Specimen Inspector)
    ========================================================================== */
 
-function initOphthalmoscopeLens() {
-  const stage = document.getElementById("optical-stage");
-  const lens = document.getElementById("refractive-lens");
-  const revealImg = document.getElementById("lens-reveal-img");
-  const dock = document.getElementById("spectral-dock");
-  const dockIndicator = document.getElementById("spectral-pill-indicator");
-  const hint = document.getElementById("lens-hint");
+function initSplitShutter() {
+  const stage = document.getElementById("shutter-stage");
+  const revealWrap = document.getElementById("shutter-reveal-wrap");
+  const divider = document.getElementById("shutter-divider");
+  if (!stage || !revealWrap || !divider) return;
 
-  if (!stage || !lens || !revealImg) return;
-
-  if (isCoarsePointer) {
-    stage.classList.add("is-coarse");
-    if (hint) {
-      hint.textContent = "Tap anywhere on the retina to position the refractive lens and switch spectral layers below.";
-    }
-  }
-
-  const ZOOM = 1.24;
-
-  const updateLensPosition = (relX, relY, instant = false) => {
-    const rect = stage.getBoundingClientRect();
-    const w = rect.width || 440;
-    const h = rect.height || 440;
-    const lensW = lens.offsetWidth || 192;
-    const lensH = lens.offsetHeight || 192;
-
-    // Keep lens centered smoothly inside circular aperture
-    const clampedX = Math.max(lensW * 0.25, Math.min(w - lensW * 0.25, relX));
-    const clampedY = Math.max(lensH * 0.25, Math.min(h - lensH * 0.25, relY));
-
-    // Sync magnified inner image so refracted layer aligns seamlessly with underlying fundus
-    revealImg.style.width = `${w}px`;
-    revealImg.style.height = `${h}px`;
-    const imgTx = lensW / 2 - clampedX * ZOOM;
-    const imgTy = lensH / 2 - clampedY * ZOOM;
-
-    // Rotate directional specular caustic highlight based on pointer vector from center
-    const angleDeg = (Math.atan2(clampedY - h / 2, clampedX - w / 2) * 180) / Math.PI + 135;
-    stage.style.setProperty("--specular-deg", `${angleDeg.toFixed(1)}deg`);
-
-    if (gsap && !reducedMotion && !instant) {
-      gsap.to(lens, {
-        x: clampedX,
-        y: clampedY,
-        duration: 0.28,
-        ease: "power3.out",
-        overwrite: "auto",
-      });
-      gsap.to(revealImg, {
-        x: imgTx,
-        y: imgTy,
-        scale: ZOOM,
-        duration: 0.28,
-        ease: "power3.out",
-        overwrite: "auto",
-      });
-    } else {
-      lens.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0)`;
-      revealImg.style.transform = `translate3d(${imgTx}px, ${imgTy}px, 0) scale(${ZOOM})`;
-    }
+  const setShutter = (pct) => {
+    const clamped = Math.max(10, Math.min(90, pct));
+    appState.shutterPct = clamped;
+    revealWrap.style.clipPath = `inset(0 0 0 ${clamped}%)`;
+    divider.style.left = `${clamped}%`;
+    stage.setAttribute("aria-valuenow", String(Math.round(clamped)));
   };
 
-  // Place lens slightly off-center over the vascular arcade on initial load
-  const recenter = () => {
+  let dragging = false;
+  const updateFromClientX = (clientX) => {
     const rect = stage.getBoundingClientRect();
-    updateLensPosition(rect.width * 0.56, rect.height * 0.46, true);
+    const pct = ((clientX - rect.left) / Math.max(rect.width, 1)) * 100;
+    setShutter(pct);
   };
-  recenter();
-  window.addEventListener("resize", recenter);
 
-  if (!isCoarsePointer && !reducedMotion) {
-    stage.addEventListener("pointermove", (ev) => {
-      const rect = stage.getBoundingClientRect();
-      updateLensPosition(ev.clientX - rect.left, ev.clientY - rect.top, false);
-    });
-    stage.addEventListener("pointerleave", () => {
-      const rect = stage.getBoundingClientRect();
-      updateLensPosition(rect.width * 0.56, rect.height * 0.46, false);
-    });
-  } else {
-    stage.addEventListener("click", (ev) => {
-      const rect = stage.getBoundingClientRect();
-      updateLensPosition(ev.clientX - rect.left, ev.clientY - rect.top, reducedMotion);
-    });
-  }
-
-  // Keyboard accessibility for lens movement
-  let kbX = 0.56;
-  let kbY = 0.46;
-  stage.addEventListener("keydown", (ev) => {
-    const step = 0.06;
-    if (ev.key === "ArrowLeft") kbX = Math.max(0.22, kbX - step);
-    else if (ev.key === "ArrowRight") kbX = Math.min(0.78, kbX + step);
-    else if (ev.key === "ArrowUp") kbY = Math.max(0.22, kbY - step);
-    else if (ev.key === "ArrowDown") kbY = Math.min(0.78, kbY + step);
-    else return;
-    ev.preventDefault();
-    const rect = stage.getBoundingClientRect();
-    updateLensPosition(rect.width * kbX, rect.height * kbY, reducedMotion);
+  stage.addEventListener("pointerdown", (ev) => {
+    dragging = true;
+    stage.setPointerCapture(ev.pointerId);
+    updateFromClientX(ev.clientX);
+  });
+  stage.addEventListener("pointermove", (ev) => {
+    if (!dragging) return;
+    updateFromClientX(ev.clientX);
+  });
+  stage.addEventListener("pointerup", () => {
+    dragging = false;
+  });
+  stage.addEventListener("pointercancel", () => {
+    dragging = false;
   });
 
-  // Fluid Spectral Layer Dock switching
-  const layerButtons = dock ? Array.from(dock.querySelectorAll(".spectral-btn")) : [];
-  const selectSpectralLayer = (layerKey, animate = true) => {
-    appState.activeHeroLayer = layerKey;
-    layerButtons.forEach((btn) => {
+  stage.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      setShutter(appState.shutterPct - 5);
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      setShutter(appState.shutterPct + 5);
+    }
+  });
+
+  const selectChannel = (layerKey) => {
+    appState.activePortalLayer = layerKey;
+    document.querySelectorAll(".channel-btn").forEach((btn) => {
       const active = btn.dataset.layer === layerKey;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-checked", active ? "true" : "false");
-      if (active) positionIndicator(dock, dockIndicator, btn, animate);
     });
 
-    if (appState.heroSpecimen && appState.heroSpecimen.layers[layerKey]) {
-      revealImg.src = appState.heroSpecimen.layers[layerKey];
-      revealImg.classList.add("is-loaded");
-    }
-    const labelMap = {
-      green_clahe: "Green CLAHE",
-      normalized: "Illumination Normalized",
-      candidate_overlay: "Candidate Regions",
-      cropped: "Canonical Fundus (1.24x)",
-    };
-    const pill = document.getElementById("hero-specimen-label");
-    if (pill && appState.heroSpecimen) {
-      const tag = appState.heroSpecimen.is_synthetic ? "Synthetic" : "Dataset";
-      pill.textContent = `${tag} ${appState.heroSpecimen.image_id} | Lens: ${labelMap[layerKey] || ""}`;
+    const meta = LAYER_INFO[layerKey] || LAYER_INFO.green_clahe;
+    const rightLbl = document.getElementById("shutter-right-label");
+    const titleEl = document.getElementById("portal-layer-title");
+    const descEl = document.getElementById("portal-layer-desc");
+    if (rightLbl) rightLbl.textContent = meta.short;
+    if (titleEl) titleEl.textContent = meta.title;
+    if (descEl) descEl.textContent = meta.desc;
+
+    const layerImg = document.getElementById("shutter-layer-img");
+    if (layerImg && appState.heroSpecimen && appState.heroSpecimen.layers[layerKey]) {
+      layerImg.src = appState.heroSpecimen.layers[layerKey];
+      layerImg.classList.add("is-loaded");
     }
   };
 
-  layerButtons.forEach((btn) => {
-    btn.addEventListener("click", () => selectSpectralLayer(btn.dataset.layer, true));
+  document.querySelectorAll(".channel-btn").forEach((btn) => {
+    btn.addEventListener("click", () => selectChannel(btn.dataset.layer));
   });
 
-  requestAnimationFrame(() => selectSpectralLayer(appState.activeHeroLayer, false));
-  window.addEventListener("resize", () => {
-    const active = dock?.querySelector(".spectral-btn.is-active");
-    if (active) positionIndicator(dock, dockIndicator, active, false);
-  });
-
-  return { selectSpectralLayer };
+  setShutter(52);
+  return { selectChannel };
 }
 
 /* ==========================================================================
    View Switching (Overview / Sample Inspector / Evaluation)
    ========================================================================== */
 
-function switchView(viewName, animate = true) {
+function switchView(viewName) {
   appState.activeView = viewName;
   document.querySelectorAll(".app-view").forEach((sec) => {
     const isTarget = sec.id === `view-${viewName}`;
@@ -318,13 +324,10 @@ function switchView(viewName, animate = true) {
     sec.classList.toggle("is-active", isTarget);
   });
 
-  const navDock = document.querySelector(".liquid-nav-dock");
-  const navIndicator = document.getElementById("nav-pill-indicator");
-  document.querySelectorAll(".nav-pill").forEach((btn) => {
+  document.querySelectorAll(".nav-link").forEach((btn) => {
     const active = btn.dataset.view === viewName;
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
-    if (active) positionIndicator(navDock, navIndicator, btn, animate);
   });
 
   if (appState.lenis) {
@@ -345,10 +348,10 @@ function switchView(viewName, animate = true) {
 }
 
 /* ==========================================================================
-   Hydrate System Status & Hero Specimen
+   Hydrate System Status & Live Specimen Data
    ========================================================================== */
 
-async function loadInitialStatus(lensController) {
+async function loadInitialStatus(shutterController) {
   try {
     const [status, specimen] = await Promise.all([
       fetchJson("/api/status"),
@@ -357,9 +360,12 @@ async function loadInitialStatus(lensController) {
     appState.status = status;
     appState.heroSpecimen = specimen;
 
-    // Global safety ribbon & mode badge
-    const safetyEl = document.getElementById("global-safety-text");
-    if (safetyEl) safetyEl.textContent = status.project.research_notice;
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+
+    setTxt("global-safety-text", status.project.research_notice);
 
     const modeTag = document.getElementById("dataset-mode-tag");
     if (modeTag) {
@@ -369,24 +375,19 @@ async function loadInitialStatus(lensController) {
       modeTag.classList.toggle("is-synthetic", Boolean(status.dataset.is_synthetic));
     }
 
-    // Hero facts & optical gate numbers
-    const dsSummary = document.getElementById("hero-dataset-summary");
-    if (dsSummary) {
-      const kind = status.dataset.is_synthetic ? "Synthetic demo" : "Public dataset";
-      dsSummary.textContent = `${kind}: ${status.dataset.total_images} fundus images`;
-    }
-    const splitSummary = document.getElementById("hero-split-summary");
-    if (splitSummary && status.splits) {
-      splitSummary.textContent = status.splits.patient_grouping_used
-        ? `Patient-grouped splits (${status.splits.patient_overlap_count} overlap)`
-        : "Stratified image-level split (no patient IDs)";
+    const kind = status.dataset.is_synthetic ? "Synthetic demo" : "Public dataset";
+    setTxt("hero-dataset-summary", `${kind}: ${status.dataset.total_images} fundus images`);
+
+    if (status.splits) {
+      setTxt(
+        "hero-split-summary",
+        status.splits.patient_grouping_used
+          ? `Patient-grouped splits (${status.splits.patient_overlap_count} overlap)`
+          : "Stratified image-level split (no patient IDs)"
+      );
     }
 
     const qt = status.quality_thresholds;
-    const setTxt = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = val;
-    };
     setTxt("gate-focus-thresh", `>= ${qt.min_laplacian_var.toFixed(1)}`);
     setTxt("gate-exposure-thresh", `${qt.min_brightness.toFixed(0)}-${qt.max_brightness.toFixed(0)}`);
     setTxt("gate-framing-thresh", `>= ${(qt.min_fov_area_ratio * 100).toFixed(0)}%`);
@@ -406,20 +407,29 @@ async function loadInitialStatus(lensController) {
       status.splits ? String(status.splits.patient_overlap_count) : "N/A"
     );
 
-    // Populate hero fundus optical stage
-    const baseImg = document.getElementById("stage-base-img");
+    // Populate optical portal specimen & metrics
+    const tag = specimen.is_synthetic ? "Synthetic specimen" : "Dataset specimen";
+    setTxt(
+      "hero-specimen-label",
+      `${tag}: ${specimen.image_id} (${specimen.split || "dataset"} split, ICDR grade ${specimen.raw_grade})`
+    );
+    setTxt("portal-quality-score", `${specimen.quality_score.toFixed(0)}/100`);
+    setTxt("portal-focus-var", specimen.laplacian_variance.toFixed(1));
+    setTxt("portal-fov-cov", `${specimen.fov_coverage_pct.toFixed(1)}%`);
+
+    const baseImg = document.getElementById("shutter-base-img");
     if (baseImg && specimen.layers.cropped) {
       baseImg.src = specimen.layers.cropped;
       baseImg.classList.add("is-loaded");
     }
-    if (lensController) {
-      lensController.selectSpectralLayer(appState.activeHeroLayer, false);
+    if (shutterController) {
+      shutterController.selectChannel(appState.activePortalLayer);
     }
   } catch (err) {
     const modeTag = document.getElementById("dataset-mode-tag");
     if (modeTag) modeTag.textContent = "Setup required";
-    const pill = document.getElementById("hero-specimen-label");
-    if (pill) pill.textContent = err.message;
+    const lbl = document.getElementById("hero-specimen-label");
+    if (lbl) lbl.textContent = err.message;
   }
 }
 
@@ -448,7 +458,7 @@ async function loadSamplesCatalog() {
     renderSampleList(data.samples);
 
     const countEl = document.getElementById("catalog-count");
-    if (countEl) countEl.textContent = `${data.filtered_count} of ${data.total} images`;
+    if (countEl) countEl.textContent = `${data.filtered_count} of ${data.total}`;
 
     if (data.samples.length > 0) {
       const stillVisible = data.samples.some((s) => s.image_id === appState.selectedImageId);
@@ -471,7 +481,7 @@ function renderSampleList(samples) {
 
   if (samples.length === 0) {
     const empty = document.createElement("p");
-    empty.className = "panel-caption";
+    empty.className = "plate-caption";
     empty.textContent = "No dataset images match the current filter.";
     listEl.appendChild(empty);
     return;
@@ -505,7 +515,7 @@ function renderSampleList(samples) {
 
     const qTag = document.createElement("span");
     qTag.className = `status-tag ${item.quality_passed ? "is-pass" : "is-fail"}`;
-    qTag.textContent = item.quality_passed ? "Quality OK" : item.synthetic_degradation || "Flagged";
+    qTag.textContent = item.quality_passed ? "Pass" : item.synthetic_degradation || "Flagged";
     sub.appendChild(qTag);
 
     if (item.cached_status === "unable_to_assess" && item.quality_passed) {
@@ -530,7 +540,6 @@ async function inspectSample(imageId) {
   const errBox = document.getElementById("inspector-error");
   if (errBox) errBox.hidden = true;
 
-  // Highlight selected item in sidebar
   document.querySelectorAll(".sample-item").forEach((el) => {
     const title = el.querySelector(".sample-item-title")?.textContent;
     const isMatch = title === imageId;
@@ -565,7 +574,9 @@ function renderAnalysisResult(data) {
     s.is_synthetic ? "Synthetic Demo" : "Dataset Image",
     s.split ? `Split: ${s.split}` : null,
     s.patient_id ? `Patient: ${s.patient_id}` : null,
-    s.raw_grade !== undefined ? `Dataset Grade ${s.raw_grade} (${s.binary_label === 1 ? "Referable DR" : "Non-Referable"})` : null,
+    s.raw_grade !== undefined
+      ? `Grade ${s.raw_grade} (${s.binary_label === 1 ? "Referable DR" : "Non-Referable"})`
+      : null,
   ].filter(Boolean);
 
   document.getElementById("sample-meta-line").textContent = metaParts.join("  |  ");
@@ -575,7 +586,6 @@ function renderAnalysisResult(data) {
   document.getElementById("outcome-explanation").textContent = data.explanation;
   document.getElementById("outcome-safety-note").textContent = data.research_disclaimer;
 
-  // Position uncertainty band & score marker
   const uLow = data.uncertainty_band.low;
   const uHigh = data.uncertainty_band.high;
   const zoneEl = document.getElementById("gauge-uncertainty-zone");
@@ -597,7 +607,6 @@ function renderAnalysisResult(data) {
     }
   }
 
-  // Render OpenCV preprocessing stage strip
   const strip = document.getElementById("stage-strip");
   strip.innerHTML = "";
   const availableKeys = data.stages.map((st) => st.key);
@@ -627,14 +636,11 @@ function renderAnalysisResult(data) {
 
   selectPreprocessingStage(appState.activeStageKey);
 
-  // Render Quality Gate Checks
   const overallBadge = document.getElementById("overall-quality-score");
   overallBadge.textContent = data.quality.passed
     ? `Passed (${data.quality.overall_score.toFixed(0)}/100)`
     : `Flagged (${data.quality.overall_score.toFixed(0)}/100)`;
-  overallBadge.className = `overall-quality-badge tabular-num ${
-    data.quality.passed ? "is-pass" : "is-fail"
-  }`;
+  overallBadge.className = `state-pill tabular-num ${data.quality.passed ? "is-pass" : "is-fail"}`;
 
   const qList = document.getElementById("quality-checks-list");
   qList.innerHTML = "";
@@ -669,15 +675,14 @@ function renderAnalysisResult(data) {
     qList.appendChild(row);
   });
 
-  // Render Candidate Counts & Top OpenCV Features
   const candEl = document.getElementById("candidate-summary");
-  candEl.textContent = `${data.candidate_counts.dark_candidates} dark / ${data.candidate_counts.bright_candidates} bright candidates`;
+  candEl.textContent = `${data.candidate_counts.dark_candidates} dark / ${data.candidate_counts.bright_candidates} bright`;
 
   const fList = document.getElementById("feature-highlights-list");
   fList.innerHTML = "";
   if (!data.feature_highlights || data.feature_highlights.length === 0) {
     const msg = document.createElement("p");
-    msg.className = "panel-caption";
+    msg.className = "plate-caption";
     msg.textContent =
       "Model feature scoring was skipped because the image did not pass the OpenCV quality gate.";
     fList.appendChild(msg);
@@ -749,7 +754,6 @@ function initInspectorLoupe() {
       loupe.style.opacity = "0";
       return;
     }
-
     const relX = ev.clientX - imgRect.left;
     const relY = ev.clientY - imgRect.top;
     const half = loupe.offsetWidth / 2;
@@ -768,7 +772,7 @@ function initInspectorLoupe() {
 }
 
 /* ==========================================================================
-   VIEW 3: EVALUATION DASHBOARD
+   VIEW 3: EVALUATION REPORT LOGIC
    ========================================================================== */
 
 async function loadEvaluationView() {
@@ -816,7 +820,6 @@ function renderEvaluationReport() {
   document.getElementById("metric-coverage-note").textContent =
     `${def.assessed_count} assessed of ${def.total_samples} held-out test images`;
 
-  // Confusion Matrix
   const cm = metrics.confusion_matrix;
   document.getElementById("cm-sample-count").textContent = `n = ${metrics.n_samples}`;
   document.getElementById("cm-tn").textContent = String(cm.tn);
@@ -824,8 +827,7 @@ function renderEvaluationReport() {
   document.getElementById("cm-fn").textContent = String(cm.fn);
   document.getElementById("cm-tp").textContent = String(cm.tp);
 
-  const secRow = document.getElementById("secondary-metrics-row");
-  secRow.innerHTML = `
+  document.getElementById("secondary-metrics-row").innerHTML = `
     <span>Precision (PPV): <strong>${fmtPct(metrics.precision)}</strong></span>
     <span>NPV: <strong>${fmtPct(metrics.npv)}</strong></span>
     <span>F1 Score: <strong>${fmtPct(metrics.f1_score)}</strong></span>
@@ -844,7 +846,7 @@ function renderRocSvg(points, auc) {
   if (!wrap) return;
 
   if (!points || points.length < 2) {
-    wrap.innerHTML = `<p class="panel-caption">ROC curve requires both positive and negative samples in the selected subset.</p>`;
+    wrap.innerHTML = `<p class="plate-caption">ROC curve requires both positive and negative samples in the selected subset.</p>`;
     return;
   }
 
@@ -867,10 +869,10 @@ function renderRocSvg(points, auc) {
       const gx = toX(v).toFixed(1);
       const gy = toY(v).toFixed(1);
       return `
-        <line x1="${gx}" y1="${pad.top}" x2="${gx}" y2="${pad.top + plotH}" stroke="rgba(206,232,255,0.1)" />
-        <line x1="${pad.left}" y1="${gy}" x2="${pad.left + plotW}" y2="${gy}" stroke="rgba(206,232,255,0.1)" />
-        <text x="${gx}" y="${H - 18}" text-anchor="middle" fill="#8ca6be" font-size="11">${v.toFixed(2)}</text>
-        <text x="${pad.left - 10}" y="${Number(gy) + 4}" text-anchor="end" fill="#8ca6be" font-size="11">${v.toFixed(2)}</text>
+        <line x1="${gx}" y1="${pad.top}" x2="${gx}" y2="${pad.top + plotH}" stroke="#e3e7eb" />
+        <line x1="${pad.left}" y1="${gy}" x2="${pad.left + plotW}" y2="${gy}" stroke="#e3e7eb" />
+        <text x="${gx}" y="${H - 18}" text-anchor="middle" fill="#656e78" font-size="11">${v.toFixed(2)}</text>
+        <text x="${pad.left - 10}" y="${Number(gy) + 4}" text-anchor="end" fill="#656e78" font-size="11">${v.toFixed(2)}</text>
       `;
     })
     .join("");
@@ -878,25 +880,25 @@ function renderRocSvg(points, auc) {
   const dots = points
     .map(
       (pt, idx) =>
-        `<circle class="roc-pt" data-idx="${idx}" cx="${toX(pt.fpr).toFixed(2)}" cy="${toY(pt.tpr).toFixed(2)}" r="4.5" fill="#b6e1ff" stroke="#061321" stroke-width="1.5" style="cursor:pointer;" />`
+        `<circle class="roc-pt" data-idx="${idx}" cx="${toX(pt.fpr).toFixed(2)}" cy="${toY(pt.tpr).toFixed(2)}" r="4.5" fill="#0b4fe4" stroke="#ffffff" stroke-width="1.6" style="cursor:pointer;" />`
     )
     .join("");
 
   wrap.innerHTML = `
     <svg class="roc-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="ROC Curve with AUC ${auc ?? "N/A"}">
       <defs>
-        <linearGradient id="rocAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="rgba(124, 196, 248, 0.34)" />
-          <stop offset="100%" stop-color="rgba(124, 196, 248, 0.02)" />
+        <linearGradient id="rocAreaDay" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="rgba(11, 79, 228, 0.2)" />
+          <stop offset="100%" stop-color="rgba(11, 79, 228, 0.02)" />
         </linearGradient>
       </defs>
       ${gridLines}
-      <line x1="${toX(0)}" y1="${toY(0)}" x2="${toX(1)}" y2="${toY(1)}" stroke="rgba(242,180,99,0.45)" stroke-dasharray="5 5" stroke-width="1.5" />
-      <path d="${areaPath}" fill="url(#rocAreaGrad)" />
-      <path d="${linePath}" fill="none" stroke="#7cc4f8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+      <line x1="${toX(0)}" y1="${toY(0)}" x2="${toX(1)}" y2="${toY(1)}" stroke="#b6bdc5" stroke-dasharray="5 5" stroke-width="1.5" />
+      <path d="${areaPath}" fill="url(#rocAreaDay)" />
+      <path d="${linePath}" fill="none" stroke="#0b4fe4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
       ${dots}
-      <text x="${pad.left + plotW / 2}" y="${H - 2}" text-anchor="middle" fill="#aec4d8" font-size="12">False Positive Rate (1 - Specificity)</text>
-      <text x="14" y="${pad.top + plotH / 2}" text-anchor="middle" fill="#aec4d8" font-size="12" transform="rotate(-90 14 ${pad.top + plotH / 2})">True Positive Rate (Sensitivity)</text>
+      <text x="${pad.left + plotW / 2}" y="${H - 2}" text-anchor="middle" fill="#484f58" font-size="12">False Positive Rate (1 - Specificity)</text>
+      <text x="14" y="${pad.top + plotH / 2}" text-anchor="middle" fill="#484f58" font-size="12" transform="rotate(-90 14 ${pad.top + plotH / 2})">True Positive Rate (Sensitivity)</text>
     </svg>
   `;
 
@@ -913,8 +915,7 @@ function renderRocSvg(points, auc) {
 function renderDeferralAndSplits(report) {
   const d = report.deferral_summary;
   const total = Math.max(d.total_samples, 1);
-  const bar = document.getElementById("deferral-bar");
-  bar.innerHTML = `
+  document.getElementById("deferral-bar").innerHTML = `
     <div class="deferral-seg-assessed" style="width:${(d.assessed_count / total) * 100}%"></div>
     <div class="deferral-seg-uncertain" style="width:${(d.uncertain_deferred / total) * 100}%"></div>
     <div class="deferral-seg-quality" style="width:${(d.quality_rejected / total) * 100}%"></div>
@@ -972,21 +973,20 @@ function renderEvalSamplesTable(rows) {
         : "Lower Research Signal";
 
     const qClass = row.quality_passed ? "is-pass" : "is-fail";
-    const oClass = row.status === "unable_to_assess" ? "is-fail" : row.predicted_binary === 1 ? "is-pos" : "is-neg";
+    const oClass =
+      row.status === "unable_to_assess" ? "is-fail" : row.predicted_binary === 1 ? "is-pos" : "is-neg";
 
     tr.innerHTML = `
       <td><strong>${row.image_id}</strong></td>
-      <td>${row.patient_id || "—"}</td>
+      <td>${row.patient_id || "-"}</td>
       <td class="tabular-num">Grade ${row.raw_grade} (${row.true_binary === 1 ? "Referable" : "Non-Ref"})</td>
       <td><span class="status-tag ${qClass}">${row.quality_passed ? `Pass (${row.quality_score.toFixed(0)})` : `Flagged (${row.quality_score.toFixed(0)})`}</span></td>
       <td class="tabular-num">${row.research_score === null ? "N/A" : row.research_score.toFixed(2)}</td>
       <td><span class="status-tag ${oClass}">${outcomeText}</span></td>
     `;
     tr.addEventListener("click", async () => {
-      switchView("inspector", true);
-      if (appState.samples.length === 0) {
-        await loadSamplesCatalog();
-      }
+      switchView("inspector");
+      if (appState.samples.length === 0) await loadSamplesCatalog();
       await inspectSample(row.image_id);
     });
     tbody.appendChild(tr);
@@ -994,24 +994,23 @@ function renderEvalSamplesTable(rows) {
 }
 
 /* ==========================================================================
-   Wire Controls & Bootstrap
+   Events & Boot
    ========================================================================== */
 
 function bindEvents() {
-  document.querySelectorAll(".nav-pill").forEach((btn) => {
-    btn.addEventListener("click", () => switchView(btn.dataset.view, true));
+  document.querySelectorAll(".nav-link").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
   document.querySelectorAll("[data-jump-view]").forEach((btn) => {
-    btn.addEventListener("click", () => switchView(btn.dataset.jumpView, true));
+    btn.addEventListener("click", () => switchView(btn.dataset.jumpView));
   });
   document.querySelectorAll("[data-nav-trigger]").forEach((el) => {
     el.addEventListener("click", (ev) => {
       ev.preventDefault();
-      switchView(el.dataset.navTrigger, true);
+      switchView(el.dataset.navTrigger);
     });
   });
 
-  // Inspector filters
   ["filter-split", "filter-quality", "filter-label"].forEach((id) => {
     document.getElementById(id)?.addEventListener("change", loadSamplesCatalog);
   });
@@ -1021,7 +1020,6 @@ function bindEvents() {
     searchTimer = setTimeout(loadSamplesCatalog, 200);
   });
 
-  // Quick demo sample pickers
   document.getElementById("pick-clean-btn")?.addEventListener("click", async () => {
     document.getElementById("filter-split").value = "test";
     document.getElementById("filter-quality").value = "passed";
@@ -1046,15 +1044,16 @@ function bindEvents() {
     document.getElementById("filter-label").value = "all";
     document.getElementById("sample-search").value = "";
     await loadSamplesCatalog();
-    const target = appState.samples.find((s) => s.quality_passed && s.cached_status === "unable_to_assess");
+    const target = appState.samples.find(
+      (s) => s.quality_passed && s.cached_status === "unable_to_assess"
+    );
     if (target) await inspectSample(target.image_id);
   });
 
-  // Evaluation subset switch
-  document.querySelectorAll(".eval-tab-btn").forEach((btn) => {
+  document.querySelectorAll(".seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       appState.evalSubset = btn.dataset.evalSubset;
-      document.querySelectorAll(".eval-tab-btn").forEach((b) => {
+      document.querySelectorAll(".seg-btn").forEach((b) => {
         const active = b === btn;
         b.classList.toggle("is-active", active);
         b.setAttribute("aria-checked", active ? "true" : "false");
@@ -1062,31 +1061,15 @@ function bindEvents() {
       renderEvaluationReport();
     });
   });
-
-  window.addEventListener("resize", () => {
-    const navDock = document.querySelector(".liquid-nav-dock");
-    const navIndicator = document.getElementById("nav-pill-indicator");
-    const activePill = navDock?.querySelector(".nav-pill.is-active");
-    if (activePill) positionIndicator(navDock, navIndicator, activePill, false);
-  });
 }
 
 async function boot() {
   bindEvents();
   await loadMotionLibraries();
-
-  // Position top nav liquid pill cleanly on first frame
-  requestAnimationFrame(() => {
-    const navDock = document.querySelector(".liquid-nav-dock");
-    const navIndicator = document.getElementById("nav-pill-indicator");
-    const activePill = navDock?.querySelector(".nav-pill.is-active");
-    if (activePill) positionIndicator(navDock, navIndicator, activePill, false);
-  });
-
-  const lensController = initOphthalmoscopeLens();
+  const shutterController = initSplitShutter();
   initChoreography();
   initInspectorLoupe();
-  await loadInitialStatus(lensController);
+  await loadInitialStatus(shutterController);
 }
 
 boot();

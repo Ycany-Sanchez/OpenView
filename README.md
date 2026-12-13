@@ -12,8 +12,8 @@
 - **OpenCV Retinal Quality Gate (`src/opensight/vision/quality.py`):** Isolates the circular retinal field of view (FOV), erodes the vignetted camera rim, and flags images that are blurry (resolution-normalized interior Laplacian variance), too dark or overexposed (FOV intensity and clipping ratios), or poorly framed (area coverage, circularity, aspect ratio, and centering) as unsuitable for analysis.
 - **Inspectable OpenCV Preprocessing (`src/opensight/vision/preprocess.py` & `features.py`):** Generates canonical crops, green-channel CLAHE enhancements, resolution-scaled illumination normalization, and unvalidated computer-vision candidate dark/bright-region overlays alongside 38 interpretable color, texture, gradient, and morphological features.
 - **Patient-Grouped Splits & Uncertainty Deferral (`src/opensight/data/` & `src/opensight/modeling/`):** Keeps all images from the same person in a single train/val/test split whenever `patient_id` is available (with an explicit warning if absent). Trains a lightweight CPU-friendly `scikit-learn` pipeline and returns **"Unable to Assess"** whenever an image fails OpenCV quality checks or falls within the configured uncertainty band (`0.35–0.65`).
-- **Evaluation Module (`src/opensight/evaluation/`):** Reports confusion matrix, sensitivity, specificity, ROC-AUC, precision/NPV/F1, quality/uncertainty deferral counts, and split integrity on the held-out test split, paired with an explicit non-clinical performance disclaimer.
-- **Local Web Workbench (`src/opensight/web/`):** FastAPI + lightweight HTML/CSS/JS interface with an interactive optical overview, a **Sample Inspector** for configured dataset images (no personal eye photo uploads or storage), and an **Evaluation View**.
+- **Evaluation Module (`src/opensight/evaluation/`):** Reports confusion matrix, sensitivity, specificity, ROC-AUC, precision/NPV/F1, quality/uncertainty deferral counts, and split integrity on the held-out test split, with an interactive **Operating-Point & Uncertainty Explorer** (live ROC crosshair and sensitivity/specificity/coverage tradeoffs) and downloadable `CSV`/`JSON` research audit exports carrying explicit non-clinical disclaimers.
+- **Local Web Workbench (`src/opensight/web/`):** FastAPI + lightweight HTML/CSS/JS daylight architectural interface featuring a sculptural optical overview with an interactive OpenCV split-shutter viewer, a **Sample Inspector** for configured dataset images (no personal eye photo uploads or storage), and an **Evaluation Report**.
 
 ---
 
@@ -88,6 +88,7 @@ Individual CLI commands are also available:
 opensight generate-demo [--overwrite]   # Generate clearly labeled synthetic demo dataset
 opensight train                         # Split data, gate quality, and train classifier
 opensight evaluate --split test         # Compute confusion matrix, sensitivity, specificity, ROC-AUC
+opensight compare-models                # Benchmark all 4 CPU classifiers on the same patient-grouped split
 opensight serve --host 127.0.0.1 --port 8000
 ```
 

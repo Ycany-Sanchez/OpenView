@@ -69,3 +69,38 @@ def test_fastapi_endpoints_end_to_end(
     e_data = ev.json()
     assert "confusion_matrix" in e_data["assessed_metrics"]
     assert "do not establish clinical performance" in e_data["clinical_limitation_notice"].lower()
+
+    # Interactive operating-point simulation endpoint
+    sim = client.post(
+        "/api/evaluation/simulate",
+        json={"decision_threshold": 0.60, "uncertainty_low": 0.45, "uncertainty_high": 0.75},
+    )
+    assert sim.status_code == 200
+    sim_data = sim.json()
+    assert sim_data["decision_policy"]["decision_threshold"] == 0.6
+    assert "operating_point" in sim_data
+
+    # Reject invalid uncertainty bounds
+    bad_sim = client.post(
+        "/api/evaluation/simulate",
+        json={"decision_threshold": 0.50, "uncertainty_low": 0.80, "uncertainty_high": 0.20},
+    )
+    assert bad_sim.status_code == 422
+
+    # Research audit exports (CSV & JSON)
+    exp_csv = client.get(
+        "/api/export/evaluation.csv",
+        params={"threshold": 0.5, "uncertainty_low": 0.35, "uncertainty_high": 0.65},
+    )
+    assert exp_csv.status_code == 200
+    assert "NOT A CLINICAL OR DIAGNOSTIC REPORT" in exp_csv.text
+    assert "image_id,patient_id" in exp_csv.text
+
+    exp_json = client.get("/api/export/evaluation.json")
+    assert exp_json.status_code == 200
+    assert "attachment" in exp_json.headers.get("content-disposition", "")
+
+    exp_sample = client.get(f"/api/export/sample/{target_id}.json")
+    assert exp_sample.status_code == 200
+    assert exp_sample.json()["status"] == "unable_to_assess"
+    assert exp_sample.json()["stages"] == []

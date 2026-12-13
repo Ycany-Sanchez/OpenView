@@ -8,8 +8,12 @@ import numpy as np
 
 from opensight.config import AppConfig
 from opensight.data import load_splits_manifest
-from opensight.evaluation import compute_binary_metrics, load_evaluation_report
-from opensight.modeling import analyze_image_path, load_trained_model
+from opensight.evaluation import (
+    compute_binary_metrics,
+    load_evaluation_report,
+    simulate_operating_point,
+)
+from opensight.modeling import analyze_image_path, compare_algorithms, load_trained_model
 
 
 class _FixedProbEstimator:
@@ -80,3 +84,24 @@ def test_binary_metrics_and_evaluation_report(trained_test_config: AppConfig) ->
     assert "do not establish clinical performance" in report["clinical_limitation_notice"].lower()
     assert report["split_integrity"]["patient_overlap_count"] == 0
     assert report["deferral_summary"]["total_samples"] > 0
+
+    # Operating-point simulation with disabled uncertainty band assesses all quality-passing images
+    sim_no_band = simulate_operating_point(
+        report, decision_threshold=0.50, uncertainty_low=0.50, uncertainty_high=0.50
+    )
+    assert sim_no_band["deferral_summary"]["uncertain_deferred"] == 0
+    assert (
+        sim_no_band["deferral_summary"]["assessed_count"]
+        == sim_no_band["deferral_summary"]["quality_passed"]
+    )
+    assert sim_no_band["operating_point"]["assessed"]["threshold"] == 0.5
+
+    # Compare all 4 CPU algorithms on the same patient-grouped split
+    bench = compare_algorithms(trained_test_config)
+    assert len(bench) == 4
+    assert {r["algorithm"] for r in bench} == {
+        "logistic_regression",
+        "random_forest",
+        "extra_trees",
+        "hist_gradient_boosting",
+    }

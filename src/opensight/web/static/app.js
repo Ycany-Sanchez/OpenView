@@ -35,6 +35,7 @@ const appState = {
   activePortalLayer: "green_clahe",
   shutterPct: 52,
   samples: [],
+  revealLabels: false,
   selectedImageId: null,
   currentAnalysis: null,
   activeStageKey: "original",
@@ -468,6 +469,8 @@ async function loadSamplesCatalog() {
       if (!stillVisible) {
         await inspectSample(data.samples[0].image_id);
       }
+    } else {
+      renderEmptyInspectorState();
     }
   } catch (err) {
     if (errBox) {
@@ -475,6 +478,35 @@ async function loadSamplesCatalog() {
       errBox.hidden = false;
     }
   }
+}
+
+function renderEmptyInspectorState() {
+  appState.selectedImageId = null;
+  appState.currentAnalysis = null;
+  const panel = document.getElementById("outcome-panel");
+  if (panel) panel.classList.remove("is-deferred", "is-higher", "is-lower");
+  document.getElementById("sample-meta-line").textContent = "No matching dataset samples";
+  document.getElementById("outcome-heading").textContent = "Adjust filters to inspect a sample";
+  document.getElementById("outcome-score").textContent = "--";
+  document.getElementById("outcome-explanation").textContent =
+    "No configured dataset images match your current search or filter settings.";
+  document.getElementById("outcome-safety-note").textContent = "";
+  const marker = document.getElementById("gauge-marker");
+  if (marker) marker.hidden = true;
+  const exportSampleLink = document.getElementById("export-sample-json");
+  if (exportSampleLink) {
+    exportSampleLink.href = "#";
+    exportSampleLink.setAttribute("aria-disabled", "true");
+  }
+  const primaryImg = document.getElementById("primary-stage-img");
+  if (primaryImg) primaryImg.removeAttribute("src");
+  document.getElementById("active-stage-caption").textContent =
+    "Select a sample from the sidebar to inspect OpenCV stages.";
+  document.getElementById("stage-strip").innerHTML = "";
+  document.getElementById("quality-checks-list").innerHTML = "";
+  document.getElementById("feature-highlights-list").innerHTML = "";
+  document.getElementById("overall-quality-score").textContent = "--";
+  document.getElementById("candidate-summary").textContent = "--";
 }
 
 function renderSampleList(samples) {
@@ -513,7 +545,9 @@ function renderSampleList(samples) {
     sub.className = "sample-item-sub";
 
     const splitTag = document.createElement("span");
-    splitTag.textContent = `${item.split || "data"} / G${item.raw_grade}`;
+    splitTag.textContent = appState.revealLabels
+      ? `${item.split || "data"} / G${item.raw_grade}`
+      : `${item.split || "data"}`;
     sub.appendChild(splitTag);
 
     const qTag = document.createElement("span");
@@ -572,14 +606,18 @@ function renderAnalysisResult(data) {
   }
 
   const s = data.sample || {};
+  const labelMeta =
+    s.raw_grade !== undefined
+      ? appState.revealLabels
+        ? `Grade ${s.raw_grade} (${s.binary_label === 1 ? "Referable DR" : "Non-Referable"})`
+        : "Dataset label hidden (Blind Review)"
+      : null;
   const metaParts = [
     s.image_id || "Image",
     s.is_synthetic ? "Synthetic Demo" : "Dataset Image",
     s.split ? `Split: ${s.split}` : null,
     s.patient_id ? `Patient: ${s.patient_id}` : null,
-    s.raw_grade !== undefined
-      ? `Grade ${s.raw_grade} (${s.binary_label === 1 ? "Referable DR" : "Non-Referable"})`
-      : null,
+    labelMeta,
   ].filter(Boolean);
 
   document.getElementById("sample-meta-line").textContent = metaParts.join("  |  ");
@@ -596,14 +634,27 @@ function renderAnalysisResult(data) {
 
   const uLow = data.uncertainty_band.low;
   const uHigh = data.uncertainty_band.high;
+  const thr = data.decision_threshold;
   const zoneEl = document.getElementById("gauge-uncertainty-zone");
   if (zoneEl) {
     zoneEl.style.left = `${uLow * 100}%`;
     zoneEl.style.width = `${(uHigh - uLow) * 100}%`;
   }
-  document.getElementById("gauge-low-label").textContent = uLow.toFixed(2);
-  document.getElementById("gauge-thr-label").textContent = data.decision_threshold.toFixed(2);
-  document.getElementById("gauge-high-label").textContent = uHigh.toFixed(2);
+  const lowTick = document.getElementById("gauge-low-label");
+  const thrTick = document.getElementById("gauge-thr-label");
+  const highTick = document.getElementById("gauge-high-label");
+  if (lowTick) {
+    lowTick.textContent = uLow.toFixed(2);
+    lowTick.style.left = `${uLow * 100}%`;
+  }
+  if (thrTick) {
+    thrTick.textContent = thr.toFixed(2);
+    thrTick.style.left = `${thr * 100}%`;
+  }
+  if (highTick) {
+    highTick.textContent = uHigh.toFixed(2);
+    highTick.style.left = `${uHigh * 100}%`;
+  }
 
   const marker = document.getElementById("gauge-marker");
   if (marker) {
@@ -710,7 +761,13 @@ function renderAnalysisResult(data) {
       const right = document.createElement("div");
       right.className = "feature-numbers tabular-num";
       const sign = feat.z_score >= 0 ? "+" : "";
-      right.innerHTML = `<strong>${feat.value.toFixed(3)}</strong><br/><span>${sign}${feat.z_score.toFixed(1)} SD</span>`;
+      const valStrong = document.createElement("strong");
+      valStrong.textContent = feat.value.toFixed(3);
+      const sdSpan = document.createElement("span");
+      sdSpan.textContent = `${sign}${feat.z_score.toFixed(1)} SD`;
+      right.appendChild(valStrong);
+      right.appendChild(document.createElement("br"));
+      right.appendChild(sdSpan);
 
       row.appendChild(left);
       row.appendChild(right);
@@ -899,12 +956,21 @@ function renderEvaluationReport() {
   document.getElementById("cm-fn").textContent = String(cm.fn);
   document.getElementById("cm-tp").textContent = String(cm.tp);
 
-  document.getElementById("secondary-metrics-row").innerHTML = `
-    <span>Precision (PPV): <strong>${fmtPct(metrics.precision)}</strong></span>
-    <span>NPV: <strong>${fmtPct(metrics.npv)}</strong></span>
-    <span>F1 Score: <strong>${fmtPct(metrics.f1_score)}</strong></span>
-    <span>Accuracy: <strong>${fmtPct(metrics.accuracy)}</strong></span>
-  `;
+  const secRow = document.getElementById("secondary-metrics-row");
+  secRow.replaceChildren();
+  [
+    ["Precision (PPV): ", fmtPct(metrics.precision)],
+    ["NPV: ", fmtPct(metrics.npv)],
+    ["F1 Score: ", fmtPct(metrics.f1_score)],
+    ["Accuracy: ", fmtPct(metrics.accuracy)],
+  ].forEach(([lbl, val]) => {
+    const sp = document.createElement("span");
+    sp.appendChild(document.createTextNode(lbl));
+    const st = document.createElement("strong");
+    st.textContent = val;
+    sp.appendChild(st);
+    secRow.appendChild(sp);
+  });
 
   const opPoint = active.operating_point
     ? active.operating_point[appState.evalSubset]
@@ -1017,52 +1083,93 @@ function renderRocSvg(points, auc, operatingPoint = null) {
 function renderDeferralAndSplits(report) {
   const d = report.deferral_summary;
   const total = Math.max(d.total_samples, 1);
-  document.getElementById("deferral-bar").innerHTML = `
-    <div class="deferral-seg-assessed" style="width:${(d.assessed_count / total) * 100}%"></div>
-    <div class="deferral-seg-uncertain" style="width:${(d.uncertain_deferred / total) * 100}%"></div>
-    <div class="deferral-seg-quality" style="width:${(d.quality_rejected / total) * 100}%"></div>
-  `;
+  const bar = document.getElementById("deferral-bar");
+  bar.replaceChildren();
+  [
+    ["deferral-seg-assessed", (d.assessed_count / total) * 100],
+    ["deferral-seg-uncertain", (d.uncertain_deferred / total) * 100],
+    ["deferral-seg-quality", (d.quality_rejected / total) * 100],
+  ].forEach(([cls, pct]) => {
+    const seg = document.createElement("div");
+    seg.className = cls;
+    seg.style.width = `${pct}%`;
+    bar.appendChild(seg);
+  });
 
-  document.getElementById("deferral-legend").innerHTML = `
-    <div><span>Assessed</span><strong>${d.assessed_count}</strong></div>
-    <div><span>Uncertain Band</span><strong>${d.uncertain_deferred}</strong></div>
-    <div><span>Quality Rejected</span><strong>${d.quality_rejected}</strong></div>
-  `;
+  const legend = document.getElementById("deferral-legend");
+  legend.replaceChildren();
+  [
+    ["Assessed", d.assessed_count],
+    ["Uncertain Band", d.uncertain_deferred],
+    ["Quality Rejected", d.quality_rejected],
+  ].forEach(([label, count]) => {
+    const card = document.createElement("div");
+    const sp = document.createElement("span");
+    sp.textContent = label;
+    const st = document.createElement("strong");
+    st.textContent = String(count);
+    card.appendChild(sp);
+    card.appendChild(st);
+    legend.appendChild(card);
+  });
 
   const si = report.split_integrity;
   const box = document.getElementById("split-integrity-box");
+  box.replaceChildren();
   if (si) {
     const modeNote = si.patient_grouping_used
       ? `Patient-grouped splitting active (${si.patient_overlap_count} overlapping patients across train/val/test).`
       : si.warning || "Stratified image-level split used.";
-    box.innerHTML = `
-      <strong>Split Integrity:</strong> ${modeNote}<br/>
-      <span>Train: ${si.counts_by_split.train.total} imgs (${si.patients_by_split.train} pts) &nbsp;|&nbsp; Val: ${si.counts_by_split.val.total} imgs (${si.patients_by_split.val} pts) &nbsp;|&nbsp; Test: ${si.counts_by_split.test.total} imgs (${si.patients_by_split.test} pts)</span>
-    `;
+    const title = document.createElement("strong");
+    title.textContent = "Split Integrity: ";
+    box.appendChild(title);
+    box.appendChild(document.createTextNode(modeNote));
+    box.appendChild(document.createElement("br"));
+    const countsSpan = document.createElement("span");
+    countsSpan.textContent =
+      `Train: ${si.counts_by_split.train.total} imgs (${si.patients_by_split.train} pts)  |  ` +
+      `Val: ${si.counts_by_split.val.total} imgs (${si.patients_by_split.val} pts)  |  ` +
+      `Test: ${si.counts_by_split.test.total} imgs (${si.patients_by_split.test} pts)`;
+    box.appendChild(countsSpan);
   }
 }
 
 function renderImportanceBars(topFeatures) {
   const wrap = document.getElementById("importance-bars");
-  wrap.innerHTML = "";
+  wrap.replaceChildren();
   const shown = topFeatures.slice(0, 8);
   const maxImp = Math.max(...shown.map((f) => f.importance), 0.01);
 
   shown.forEach((feat) => {
     const row = document.createElement("div");
     row.className = "imp-row";
-    row.innerHTML = `
-      <span class="imp-label" title="${feat.description}">${feat.description}</span>
-      <span class="imp-val tabular-num">${(feat.importance * 100).toFixed(1)}%</span>
-      <div class="imp-track"><div class="imp-fill" style="width:${(feat.importance / maxImp) * 100}%"></div></div>
-    `;
+
+    const lbl = document.createElement("span");
+    lbl.className = "imp-label";
+    lbl.title = String(feat.description || "");
+    lbl.textContent = String(feat.description || "");
+
+    const val = document.createElement("span");
+    val.className = "imp-val tabular-num";
+    val.textContent = `${(feat.importance * 100).toFixed(1)}%`;
+
+    const track = document.createElement("div");
+    track.className = "imp-track";
+    const fill = document.createElement("div");
+    fill.className = "imp-fill";
+    fill.style.width = `${(feat.importance / maxImp) * 100}%`;
+    track.appendChild(fill);
+
+    row.appendChild(lbl);
+    row.appendChild(val);
+    row.appendChild(track);
     wrap.appendChild(row);
   });
 }
 
 function renderEvalSamplesTable(rows) {
   const tbody = document.getElementById("eval-samples-tbody");
-  tbody.innerHTML = "";
+  tbody.replaceChildren();
   rows.forEach((row) => {
     const tr = document.createElement("tr");
     const outcomeText =
@@ -1078,14 +1185,43 @@ function renderEvalSamplesTable(rows) {
     const oClass =
       row.status === "unable_to_assess" ? "is-fail" : row.predicted_binary === 1 ? "is-pos" : "is-neg";
 
-    tr.innerHTML = `
-      <td><strong>${row.image_id}</strong></td>
-      <td>${row.patient_id || "-"}</td>
-      <td class="tabular-num">Grade ${row.raw_grade} (${row.true_binary === 1 ? "Referable" : "Non-Ref"})</td>
-      <td><span class="status-tag ${qClass}">${row.quality_passed ? `Pass (${row.quality_score.toFixed(0)})` : `Flagged (${row.quality_score.toFixed(0)})`}</span></td>
-      <td class="tabular-num">${row.research_score === null ? "N/A" : row.research_score.toFixed(2)}</td>
-      <td><span class="status-tag ${oClass}">${outcomeText}</span></td>
-    `;
+    const tdId = document.createElement("td");
+    const idStrong = document.createElement("strong");
+    idStrong.textContent = String(row.image_id || "");
+    tdId.appendChild(idStrong);
+
+    const tdPt = document.createElement("td");
+    tdPt.textContent = String(row.patient_id || "-");
+
+    const tdGrade = document.createElement("td");
+    tdGrade.className = "tabular-num";
+    tdGrade.textContent = `Grade ${row.raw_grade} (${row.true_binary === 1 ? "Referable" : "Non-Ref"})`;
+
+    const tdQual = document.createElement("td");
+    const qSpan = document.createElement("span");
+    qSpan.className = `status-tag ${qClass}`;
+    qSpan.textContent = row.quality_passed
+      ? `Pass (${row.quality_score.toFixed(0)})`
+      : `Flagged (${row.quality_score.toFixed(0)})`;
+    tdQual.appendChild(qSpan);
+
+    const tdScore = document.createElement("td");
+    tdScore.className = "tabular-num";
+    tdScore.textContent = row.research_score === null ? "N/A" : row.research_score.toFixed(2);
+
+    const tdOut = document.createElement("td");
+    const oSpan = document.createElement("span");
+    oSpan.className = `status-tag ${oClass}`;
+    oSpan.textContent = outcomeText;
+    tdOut.appendChild(oSpan);
+
+    tr.appendChild(tdId);
+    tr.appendChild(tdPt);
+    tr.appendChild(tdGrade);
+    tr.appendChild(tdQual);
+    tr.appendChild(tdScore);
+    tr.appendChild(tdOut);
+
     tr.addEventListener("click", async () => {
       switchView("inspector");
       if (appState.samples.length === 0) await loadSamplesCatalog();
@@ -1120,6 +1256,14 @@ function bindEvents() {
   document.getElementById("sample-search")?.addEventListener("input", () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(loadSamplesCatalog, 200);
+  });
+
+  document.getElementById("reveal-labels-toggle")?.addEventListener("change", (ev) => {
+    appState.revealLabels = Boolean(ev.target.checked);
+    renderSampleList(appState.samples);
+    if (appState.currentAnalysis) {
+      renderAnalysisResult(appState.currentAnalysis);
+    }
   });
 
   document.getElementById("pick-clean-btn")?.addEventListener("click", async () => {

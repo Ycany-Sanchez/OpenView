@@ -936,7 +936,28 @@ body {
 .quick-picks {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.blind-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.blind-toggle input {
+  accent-color: var(--accent-cobalt);
+  margin: 0;
 }
 
 .plate {
@@ -944,6 +965,7 @@ body {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 20px;
+  min-width: 0;
 }
 
 .plate-head {
@@ -998,13 +1020,20 @@ body {
   align-items: start;
 }
 
+.inspector-grid > *,
+.inspector-main > *,
+.details-two-col > *,
+.eval-two-col > * {
+  min-width: 0;
+}
+
 .sample-sidebar {
   position: sticky;
-  top: 112px;
+  top: 80px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-height: calc(100dvh - 132px);
+  max-height: calc(100dvh - 100px);
 }
 
 .sidebar-controls {
@@ -1227,11 +1256,28 @@ body {
 }
 
 .gauge-ticks {
+  position: relative;
+  height: 18px;
   margin-top: 6px;
-  display: flex;
-  justify-content: space-between;
   font-size: 0.75rem;
   color: var(--ink-muted);
+}
+
+.gauge-ticks span {
+  position: absolute;
+  top: 0;
+}
+
+.gauge-ticks .tick-start {
+  left: 0;
+}
+
+.gauge-ticks .tick-pos {
+  transform: translateX(-50%);
+}
+
+.gauge-ticks .tick-end {
+  right: 0;
 }
 
 .outcome-explanation {
@@ -1385,9 +1431,10 @@ body {
 
 .check-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 10px;
+  gap: 4px 10px;
 }
 
 .check-top strong {
@@ -1397,6 +1444,7 @@ body {
 .check-metric-val {
   font-size: 0.8rem;
   color: var(--ink-secondary);
+  white-space: normal;
 }
 
 .progress-track {
@@ -1844,9 +1892,30 @@ body {
   }
 
   .nav-bar {
-    flex-wrap: wrap;
-    padding-block: 10px;
+    min-height: 50px;
+    padding-block: 6px;
+    padding-inline: 12px;
+    gap: 4px;
+    flex-wrap: nowrap;
     justify-content: space-between;
+  }
+
+  .brand-lockup {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .brand-mark {
+    width: 18px;
+    height: 18px;
+  }
+
+  .brand-name {
+    font-size: 0.92rem;
+  }
+
+  .primary-nav {
+    gap: 2px;
   }
 
   .compact-btn {
@@ -1854,13 +1923,21 @@ body {
   }
 
   .nav-link {
-    padding: 8px 10px;
-    font-size: 0.84rem;
+    padding: 6px 5px;
+    font-size: 0.75rem;
   }
 
   .nav-link.is-active::after {
-    left: 10px;
-    right: 10px;
+    left: 5px;
+    right: 5px;
+  }
+
+  .plate {
+    padding: 15px;
+  }
+
+  .meta-line {
+    overflow-wrap: anywhere;
   }
 
   .sculptural-hero {

@@ -6,23 +6,28 @@
     <title>OpenSight — Retinal Fundus Research Prototype</title>
     <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
     <link
-      href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&f[]=switzer@400,500,600&display=swap"
+      href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
   <body>
+    <!-- Research Safety Ribbon (scrolls naturally so sticky nav stays compact on mobile) -->
+    <div class="safety-strip" role="note">
+      <div class="container safety-inner">
+        <p id="global-safety-text">
+          Educational research prototype only. Not a diagnostic tool or medical device. Never provides diagnoses or treatment advice.
+        </p>
+        <span id="dataset-mode-tag" class="mode-badge">Loading dataset</span>
+      </div>
+    </div>
+
     <!-- Sticky Daylight Architectural Header -->
     <header class="site-header">
-      <div class="safety-strip" role="note">
-        <div class="container safety-inner">
-          <p id="global-safety-text">
-            Educational research prototype only. Not a diagnostic tool or medical device. Never provides diagnoses or treatment advice.
-          </p>
-          <span id="dataset-mode-tag" class="mode-badge">Loading dataset</span>
-        </div>
-      </div>
-
       <div class="container nav-bar">
         <a href="#overview" class="brand-lockup" data-nav-trigger="overview" aria-label="OpenSight Overview">
           <svg class="brand-mark" viewBox="0 0 28 28" width="22" height="22" aria-hidden="true">
@@ -336,6 +341,10 @@
             </div>
 
             <div class="quick-picks" aria-label="Quick sample shortcuts">
+              <label class="blind-toggle" title="Toggle visibility of dataset ICDR ground-truth grades">
+                <input type="checkbox" id="reveal-labels-toggle" />
+                <span>Reveal Dataset Labels</span>
+              </label>
               <button type="button" class="chip-btn" id="pick-clean-btn">Quality Passed</button>
               <button type="button" class="chip-btn" id="pick-failed-btn">Quality Flagged</button>
               <button type="button" class="chip-btn" id="pick-uncertain-btn">Uncertain Band</button>
@@ -408,11 +417,11 @@
                     <div class="gauge-needle" id="gauge-marker" hidden></div>
                   </div>
                   <div class="gauge-ticks tabular-num">
-                    <span>0.00</span>
-                    <span id="gauge-low-label">0.35</span>
-                    <span id="gauge-thr-label">0.50</span>
-                    <span id="gauge-high-label">0.65</span>
-                    <span>1.00</span>
+                    <span class="tick-start">0.00</span>
+                    <span class="tick-pos" id="gauge-low-label" style="left: 35%">0.35</span>
+                    <span class="tick-pos" id="gauge-thr-label" style="left: 50%">0.50</span>
+                    <span class="tick-pos" id="gauge-high-label" style="left: 65%">0.65</span>
+                    <span class="tick-end">1.00</span>
                   </div>
                 </div>
 
